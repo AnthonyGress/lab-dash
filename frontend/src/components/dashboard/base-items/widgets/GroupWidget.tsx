@@ -1,14 +1,22 @@
-import { DndContext, DragEndEvent, DragOverEvent, DragStartEvent, PointerSensor, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
-import { arrayMove, SortableContext, useSortable } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
+import { DndContext, DragMoveEvent, DragStartEvent, PointerSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core';
 import AddIcon from '@mui/icons-material/Add';
-import { Box, Grid2 as Grid, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import shortid from 'shortid';
 
 import { WidgetContainer } from './WidgetContainer';
+import { COLORS } from '../../../../theme/styles';
+import { GridPoint } from '../../../../types';
 import { GroupItem } from '../../../../types/group';
-import { getGroupItemLimit } from '../../../../utils/dashboard-grid';
+import {
+    addGroupItem,
+    getFreeGroupCell,
+    getGroupCellDragged,
+    getGroupGrid,
+    GroupGrid,
+    layoutGroupItems,
+    moveGroupItem,
+} from '../../../../utils/group-grid';
 import { AppShortcut } from '../apps/AppShortcut';
 
 interface GroupWidgetProps {
@@ -27,57 +35,83 @@ interface GroupWidgetProps {
     isHighlighted?: boolean;
     maxItems?: number | string;
     showLabel?: boolean;
+    /** The cell a shortcut dragged over the group from the dashboard would land in. */
+    dropCell?: GridPoint | null;
 }
 
-interface SortableGroupItemProps {
+interface GroupShortcutProps {
     item: GroupItem;
+    cell: GridPoint;
+    grid: GroupGrid;
     isEditing: boolean;
     groupId: string;
-    onDragStart?: (id: string) => void;
+    /** Off for a shortcut that was just dropped, so it does not slide in from where it started. */
+    animate: boolean;
     onEdit?: (id: string) => void;
     onDelete?: (id: string) => void;
     onDuplicate?: () => void;
 }
 
-const GROUP_ITEM_HEIGHT = '84px';
+/** A drag of a shortcut inside the group. Held in a ref: the handlers outlive the render that started it. */
+type Gesture = {
+    id: string;
+    /** The shortcuts when the drag began. Previews are always computed from it, so shifted shortcuts return when the pointer moves away. */
+    snapshot: GroupItem[];
+    startCell: GridPoint;
+    /** Where the grid was on screen when the drag began. */
+    bounds: DOMRect;
+    /** What the pointer last asked for, to skip recomputing while it stays within a cell. */
+    request: string;
+    cell?: GridPoint;
+};
 
-// Component for each sortable item within the group
-const SortableGroupItem: React.FC<SortableGroupItemProps> = ({
+// A row is this tall when the group has the room, and an equal share of its height when it does not
+const GROUP_ITEM_HEIGHT = 84;
+const GROUP_ITEM_GAP = 8;
+const MOVE_TRANSITION = ['left', 'top'].map(property => `${property} 180ms ease`).join(', ');
+
+// Stands in for a shortcut dragged over the group from the dashboard, to preview where it would land
+const DROP_GHOST: GroupItem = { id: 'group-drop-ghost', name: '', url: '' };
+
+// The gap between shortcuts is padding inside their cells, so the cells tile the grid exactly
+const CELL_SX = {
+    position: 'absolute',
+    boxSizing: 'border-box',
+    padding: `${GROUP_ITEM_GAP / 2}px`,
+};
+
+/** The box of a cell of the group's grid, as a share of the grid. */
+const getCellStyle = (cell: GridPoint, grid: GroupGrid): React.CSSProperties => ({
+    left: `${(cell.x / grid.columns) * 100}%`,
+    top: `${(cell.y / grid.rows) * 100}%`,
+    width: `${100 / grid.columns}%`,
+    height: `${100 / grid.rows}%`,
+});
+
+/**
+ * One shortcut in its cell of the group's grid. In edit mode it can be dragged;
+ * the group decides where it ends up.
+ */
+const GroupShortcut: React.FC<GroupShortcutProps> = ({
     item,
+    cell,
+    grid,
     isEditing,
     groupId,
-    onDragStart,
+    animate,
     onEdit,
     onDelete,
     onDuplicate
 }) => {
-    const {
-        attributes,
-        listeners,
-        setNodeRef,
-        transform,
-        transition,
-        isDragging
-    } = useSortable({
+    const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
         id: item.id,
         data: {
             type: 'group-item',
             originalItem: item,
             parentId: groupId
         },
-        animateLayoutChanges: ({ isSorting, wasDragging, isDragging: isCurrentlyDragging }) => {
-            if (isSorting && isCurrentlyDragging) return true;
-            if (wasDragging && !isCurrentlyDragging) return false;
-            return true;
-        },
         disabled: !isEditing // Only allow dragging in edit mode
     });
-
-    const handleDragStart = () => {
-        if (onDragStart) {
-            onDragStart(item.id);
-        }
-    };
 
     // Call the parent's edit handler directly
     const handleEdit = () => {
@@ -101,27 +135,27 @@ const SortableGroupItem: React.FC<SortableGroupItemProps> = ({
     };
 
     return (
-        <Grid
+        <Box
             ref={setNodeRef}
-            {...attributes}
-            {...listeners}
+            {...(isEditing ? attributes : {})}
+            {...(isEditing ? listeners : {})}
             sx={{
-                height: GROUP_ITEM_HEIGHT,
-                width: '100%',
+                ...CELL_SX,
                 cursor: isEditing ? 'grab' : 'pointer',
-                transform: transform ? CSS.Translate.toString(transform) : undefined,
-                transition,
-                opacity: isDragging ? 0.6 : 1,
-                position: 'relative',
                 touchAction: 'none', // Ensure touch events are captured properly on mobile
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center'
+                '&:focus-visible': { outline: 'none' }
+            }}
+            // Geometry changes on every pointer move, so it is set inline rather than through a generated class
+            style={{
+                ...getCellStyle(cell, grid),
+                transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
+                transition: animate && !isDragging ? MOVE_TRANSITION : 'none',
+                zIndex: isDragging ? 1000 : undefined,
+                opacity: isDragging ? 0.6 : undefined
             }}
             data-item-id={item.id}
             data-group-id={groupId}
             data-type='group-item'
-            onDragStart={handleDragStart}
         >
             <WidgetContainer
                 editMode={isEditing}
@@ -149,10 +183,16 @@ const SortableGroupItem: React.FC<SortableGroupItemProps> = ({
                     }}
                 />
             </WidgetContainer>
-        </Grid>
+        </Box>
     );
 };
 
+/**
+ * A group of shortcuts: a small dashboard of its own. Its layout sets the
+ * columns and rows of a grid and each shortcut sits in the cell the user put it
+ * in. The grid never changes shape: its cells shrink with the group, so no
+ * shortcut is ever pushed out of sight.
+ */
 const GroupWidget: React.FC<GroupWidgetProps> = ({
     id,
     name,
@@ -168,11 +208,18 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
     onItemDuplicate,
     isHighlighted = false,
     maxItems = 3,
-    showLabel = true
+    showLabel = true,
+    dropCell = null
 }) => {
     const [activeId, setActiveId] = useState<string | null>(null);
     const [isDraggingOut, setIsDraggingOut] = useState(false);
-    const [isCurrentDropTarget, setIsCurrentDropTarget] = useState(false);
+    // The shortcuts as they would be if the drag ended now
+    const [preview, setPreview] = useState<GroupItem[] | null>(null);
+    // The shortcut that was just dropped: it must not animate from where it started
+    const [settledId, setSettledId] = useState<string | null>(null);
+
+    const gridRef = useRef<HTMLDivElement | null>(null);
+    const gestureRef = useRef<Gesture | null>(null);
 
     // Add a ref to prevent duplicate execution
     const duplicationInProgress = useRef<Set<string>>(new Set());
@@ -194,8 +241,13 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
         }
     }));
 
-    // The layout part of maxItems (e.g. 6_2x3) only sets a new group's size; shortcuts flow to fit
-    const MAX_ITEMS = getGroupItemLimit({ maxItems });
+    // maxItems carries both the limit and the layout, e.g. 6_2x3 is six shortcuts, two per row
+    const grid = useMemo(() => getGroupGrid({ maxItems }), [maxItems]);
+    const MAX_ITEMS = grid.limit;
+
+    // Groups saved before shortcuts could be placed have no cells. They are laid
+    // out here in memory and get stored the first time the group is rearranged.
+    const visibleItems = useMemo(() => layoutGroupItems(items, grid).slice(0, grid.limit), [items, grid]);
 
     const { setNodeRef: setDroppableRef, isOver } = useDroppable({
         id: `group-droppable-${id}`,
@@ -205,6 +257,13 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
             accepts: 'app-shortcut'
         }
     });
+
+    useEffect(() => {
+        if (!settledId) return;
+
+        const timer = setTimeout(() => setSettledId(null), 200);
+        return () => clearTimeout(timer);
+    }, [settledId]);
 
     // Modified function to check if an item is clearly outside the group area (with margins)
     const isRectOutsideGroup = (activeRect: any, containerRect: any) => {
@@ -224,10 +283,23 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
         );
     };
 
-    // Check if an item is outside the group area with improved positioning logic
-    const handleDragMove = useCallback((event: any) => {
-        // Get coordinates
-        const { active, over, activatorEvent } = event;
+    // Tell the dashboard whether to show where a shortcut dragged out of the group would land
+    const announceDragOut = (dragging: boolean, itemId: string) => {
+        document.dispatchEvent(new CustomEvent('dndkit:group-item-preview', {
+            detail: {
+                dragging,
+                itemId,
+                groupId: id,
+                // When dragged out, the item gets a new ID in the handleItemDragOut function
+                // to prevent conflicts, but for the preview we use the current ID
+                ...(dragging && { position: 'next', item: items.find(i => i.id === itemId) })
+            }
+        }));
+    };
+
+    // Follows the pointer: over the group the shortcut is being moved to a cell, clearly outside it is being dragged out
+    const handleDragMove = (event: DragMoveEvent) => {
+        const { active, delta } = event;
 
         // Only proceed if we're dragging a group item
         if (active?.data?.current?.type !== 'group-item') return;
@@ -249,66 +321,42 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
         // Only update state if it changed
         if (isOutside !== isDraggingOut) {
             setIsDraggingOut(isOutside);
-
-            // If now dragging OUT, show preview
-            if (isOutside) {
-                // Find the item to get its details
-                const draggedItem = items.find(i => i.id === active.id.toString());
-
-                // When dragged out, we'll generate a new ID in the handleItemDragOut function
-                // to prevent conflicts, but for the preview we use the current ID
-                document.dispatchEvent(new CustomEvent('dndkit:group-item-preview', {
-                    detail: {
-                        dragging: true,
-                        itemId: active.id.toString(),
-                        groupId: id,
-                        position: 'next', // Place at index+1
-                        item: draggedItem
-                    }
-                }));
-            }
-            // If now dragging INSIDE, hide preview
-            else {
-                // Hide the preview
-                document.dispatchEvent(new CustomEvent('dndkit:group-item-preview', {
-                    detail: {
-                        dragging: false,
-                        itemId: active.id.toString(),
-                        groupId: id
-                    }
-                }));
-            }
+            announceDragOut(isOutside, active.id.toString());
         }
 
-        // Check if an app shortcut is being dragged over the group
-        const isAppShortcut = active?.data?.current?.type === 'app-shortcut' || active?.data?.current?.type === 'blank-app';
-        const isDirectlyOverGroup = over && (
-            over.id === id ||
-            over.id === `group-droppable-${id}` ||
-            over.id === `group-widget-droppable-${id}` ||
-            (typeof over.id === 'string' && over.id.includes(`group-droppable-item-${id}`)) ||
-            (over.data?.current?.groupId === id)
-        );
+        const gesture = gestureRef.current;
+        if (!gesture) return;
 
-        if (isDirectlyOverGroup && isAppShortcut && items.length < MAX_ITEMS) {
-            setIsCurrentDropTarget(true);
-        } else if (isCurrentDropTarget) {
-            setIsCurrentDropTarget(false);
-        }
-    }, [id, items, MAX_ITEMS, isCurrentDropTarget, isDraggingOut]);
-
-    // Ensure preview is hidden when drag ends
-    const handleDragEnd = (event: DragEndEvent) => {
-        const { active, over } = event;
-
-        // Always hide preview
-        document.dispatchEvent(new CustomEvent('dndkit:group-item-preview', {
-            detail: {
-                dragging: false,
-                itemId: activeId || '',
-                groupId: id
+        if (isOutside) {
+            // The shortcut is about to leave the group: put the others back
+            if (gesture.request !== 'out') {
+                gesture.request = 'out';
+                gesture.cell = undefined;
+                setPreview(null);
             }
-        }));
+            return;
+        }
+
+        const cell = getGroupCellDragged(gesture.startCell, delta, gesture.bounds, grid);
+        const request = cell ? `${cell.x},${cell.y}` : '';
+
+        if (cell && request !== gesture.request) {
+            gesture.request = request;
+            gesture.cell = cell;
+            setPreview(moveGroupItem(gesture.snapshot, gesture.id, cell, grid));
+        }
+    };
+
+    const endGesture = (): Gesture | null => {
+        const gesture = gestureRef.current;
+
+        gestureRef.current = null;
+        setPreview(null);
+        setActiveId(null);
+        setIsDraggingOut(false);
+
+        // Always hide the dashboard's preview
+        announceDragOut(false, activeId || '');
 
         // Restore normal scrolling on mobile - enhanced cleanup
         if (isMobile) {
@@ -325,33 +373,36 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
             }, 50);
         }
 
-        if (!over) {
-            // Item was dragged outside - handle removal if needed
-            if (isDraggingOut && activeId && onItemDragOut) {
-                // When the item is dragged out, it will get a new ID to prevent conflicts
-                // The onItemDragOut callback will handle moving the item to the dashboard
-                onItemDragOut(activeId);
+        return gesture;
+    };
+
+    const handleDragEnd = () => {
+        const wasDraggingOut = isDraggingOut;
+        const draggedId = activeId;
+        const gesture = endGesture();
+
+        if (wasDraggingOut) {
+            // When the item is dragged out, it will get a new ID to prevent conflicts
+            // The onItemDragOut callback will handle moving the item to the dashboard
+            if (draggedId && onItemDragOut) {
+                onItemDragOut(draggedId);
             }
-            setActiveId(null);
-            setIsDraggingOut(false);
-            setIsCurrentDropTarget(false);
             return;
         }
 
-        // If dropped on another position within the group, reorder
-        if (active.id !== over.id && onItemsChange) {
-            const oldIndex = items.findIndex(item => item.id === active.id);
-            const newIndex = items.findIndex(item => item.id === over.id);
+        if (gesture?.cell && onItemsChange) {
+            const movedItems = moveGroupItem(items, gesture.id, gesture.cell, grid);
 
-            if (oldIndex !== -1 && newIndex !== -1) {
-                const newItems = arrayMove(items, oldIndex, newIndex);
-                onItemsChange(newItems);
+            setSettledId(gesture.id);
+            // Dropped where it already was, with every cell already stored: nothing to save
+            if (movedItems.some((item, index) => item !== items[index])) {
+                onItemsChange(movedItems);
             }
         }
+    };
 
-        setActiveId(null);
-        setIsDraggingOut(false);
-        setIsCurrentDropTarget(false);
+    const handleDragCancel = () => {
+        endGesture();
     };
 
     // Handle item edit - Convert group item to dashboard item for edit form
@@ -413,7 +464,14 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
     // Add handler for drag start
     const handleDragStart = (event: DragStartEvent) => {
         const { active } = event;
-        setActiveId(active.id.toString());
+        const draggedId = active.id.toString();
+        const startCell = visibleItems.find(item => item.id === draggedId)?.cell;
+        const bounds = gridRef.current?.getBoundingClientRect();
+
+        setActiveId(draggedId);
+        gestureRef.current = startCell && bounds
+            ? { id: draggedId, snapshot: visibleItems, startCell, bounds, request: '' }
+            : null;
 
         // For mobile: ensure all document touchmove events are captured
         if (isMobile) {
@@ -453,34 +511,57 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
         }
     };
 
-    // Add handler for drag over
-    const handleDragOver = (event: DragOverEvent) => {
-        // Check if something is being dragged over the group
-        const { over, active } = event;
+    const handleItemDuplicate = (item: GroupItem) => {
+        // Prevent double execution
+        const duplicateKey = `${id}-${item.id}`;
+        if (duplicationInProgress.current.has(duplicateKey)) {
+            console.log('Duplication already in progress, ignoring');
+            return;
+        }
 
-        // Check if we're directly over this group
-        const isDirectlyOverThis = over && (
-            over.id === id ||
-            over.id === `group-droppable-${id}` ||
-            over.id === `group-widget-droppable-${id}` ||
-            (typeof over.id === 'string' && over.id.includes(`group-droppable-item-${id}`)) ||
-            (over.data?.current?.groupId === id)
-        );
+        duplicationInProgress.current.add(duplicateKey);
 
-        if (isDirectlyOverThis) {
-            const isAppShortcut = active?.data?.current?.type === 'app-shortcut' || active?.data?.current?.type === 'blank-app';
-            if (isAppShortcut && items.length < MAX_ITEMS) {
-                setIsCurrentDropTarget(true);
-            } else {
-                setIsCurrentDropTarget(false);
+        // Clear the flag after a short delay to allow the operation to complete
+        setTimeout(() => {
+            duplicationInProgress.current.delete(duplicateKey);
+        }, 1000);
+
+        // Create a duplicate with a new ID using timestamp for uniqueness
+        const groupItemId = `group-${shortid.generate()}-${Date.now()}`;
+
+        const duplicatedItem: GroupItem = {
+            ...JSON.parse(JSON.stringify(item)), // Deep clone
+            id: groupItemId // Extra-unique ID for group items
+        };
+
+        // Check if group is at capacity
+        if (items.length >= MAX_ITEMS) {
+            // Send to parent handler for adding to dashboard
+            if (onItemDuplicate) {
+                onItemDuplicate(duplicatedItem);
             }
-        } else {
-            setIsCurrentDropTarget(false);
+        } else if (onItemsChange) {
+            // The copy takes a free cell of its own within the group
+            onItemsChange(addGroupItem(items, duplicatedItem, grid));
         }
     };
 
-    // Limit items displayed to MAX_ITEMS
-    const visibleItems = items.slice(0, MAX_ITEMS);
+    const hasRoom = visibleItems.length < MAX_ITEMS;
+
+    // Making room for a shortcut dragged over the group from the dashboard
+    const dropPreview = useMemo(
+        () => (dropCell && hasRoom ? addGroupItem(visibleItems, DROP_GHOST, grid, dropCell) : null),
+        [dropCell, hasRoom, visibleItems, grid]
+    );
+    const shownItems = preview ?? dropPreview ?? visibleItems;
+    const shownCells = new Map(shownItems.map(item => [item.id, item.cell]));
+
+    // Where the shortcut being dragged will land
+    const landingCell = preview && activeId && !isDraggingOut
+        ? shownCells.get(activeId)
+        : shownCells.get(DROP_GHOST.id);
+    // Not while a shortcut is being dragged: the cell it left is not on offer
+    const addSlotCell = hasRoom && isEditing && !activeId ? getFreeGroupCell(shownItems, grid) : null;
 
     return (
         <WidgetContainer
@@ -493,8 +574,8 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
         >
             <DndContext
                 onDragStart={handleDragStart}
-                onDragOver={handleDragOver}
                 onDragEnd={handleDragEnd}
+                onDragCancel={handleDragCancel}
                 onDragMove={handleDragMove}
                 sensors={sensors}
                 autoScroll={false} // Disable auto-scrolling to prevent issues
@@ -509,8 +590,6 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
                         gap: 0.5,
                         p: 1.5,
                         pt: 0.5,
-                        transition: 'background-color 0.3s ease, border 0.3s ease',
-                        backgroundColor: isCurrentDropTarget ? 'rgba(76, 175, 80, 0.1)' : 'transparent',
                         borderRadius: '8px',
                         overflow: 'hidden',
                         height: '100%',
@@ -545,118 +624,81 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
                         </Typography>
                     )}
 
-                    {/* Group Items Container */}
-                    <Box
-                        sx={{
-                            flex: 1,
-                            minHeight: 0,
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))',
-                            gridAutoRows: 'min-content',
-                            gap: 1,
-                            alignContent: 'safe center',
-                            overflowY: 'auto',
-                            overflowX: 'hidden',
-                            p: 1,
-                            m: 0
-                        }}
-                    >
-                        <SortableContext items={visibleItems.map(item => item.id)}>
-                            {visibleItems.map((item) => (
-                                <Box
-                                    key={item.id}
-                                    sx={{
-                                        display: 'flex',
-                                        justifyContent: 'center',
-                                        alignItems: 'center',
-                                        width: '100%',
-                                        height: '100%'
-                                    }}
-                                >
-                                    <SortableGroupItem
-                                        item={item}
-                                        isEditing={isEditing}
-                                        groupId={id}
-                                        onEdit={handleItemEdit}
-                                        onDelete={handleItemDelete}
-                                        onDuplicate={() => {
-                                            // Prevent double execution
-                                            const duplicateKey = `${id}-${item.id}`;
-                                            if (duplicationInProgress.current.has(duplicateKey)) {
-                                                console.log('Duplication already in progress, ignoring');
-                                                return;
-                                            }
-
-                                            duplicationInProgress.current.add(duplicateKey);
-
-                                            // Clear the flag after a short delay to allow the operation to complete
-                                            setTimeout(() => {
-                                                duplicationInProgress.current.delete(duplicateKey);
-                                            }, 1000);
-
-                                            // Create a duplicate with a new ID using timestamp for uniqueness
-                                            const groupItemId = `group-${shortid.generate()}-${Date.now()}`;
-
-                                            const duplicatedItem: GroupItem = {
-                                                ...JSON.parse(JSON.stringify(item)), // Deep clone
-                                                id: groupItemId // Extra-unique ID for group items
-                                            };
-
-                                            // Check if group is at capacity
-                                            if (items.length >= MAX_ITEMS) {
-                                                // Send to parent handler for adding to dashboard
-                                                if (onItemDuplicate) {
-                                                    onItemDuplicate(duplicatedItem);
-                                                }
-                                            } else {
-                                                // Add within the group directly - bypass any external handlers
-                                                const originalIndex = items.findIndex(groupItem => groupItem.id === item.id);
-                                                const updatedItems = [...items];
-                                                updatedItems.splice(originalIndex + 1, 0, duplicatedItem);
-
-                                                // Use React's functional state update to ensure we have the latest state
-                                                if (onItemsChange) {
-                                                    onItemsChange(updatedItems);
-                                                }
-                                            }
+                    {/* The room the shortcuts have */}
+                    <Box sx={{ flex: 1, minHeight: 0, position: 'relative' }}>
+                        {/* The grid: fills that room up to full-height rows, centred in what is left over */}
+                        <Box
+                            ref={gridRef}
+                            data-type='group-items'
+                            data-group-id={id}
+                            sx={{
+                                position: 'absolute',
+                                inset: `${GROUP_ITEM_GAP / 2}px`,
+                                margin: 'auto',
+                                maxHeight: `${grid.rows * (GROUP_ITEM_HEIGHT + GROUP_ITEM_GAP)}px`
+                            }}
+                        >
+                            {landingCell && (
+                                <Box sx={CELL_SX} style={getCellStyle(landingCell, grid)} data-type='group-drop-cell'>
+                                    <Box
+                                        sx={{
+                                            width: '100%',
+                                            height: '100%',
+                                            boxSizing: 'border-box',
+                                            border: `2px dashed ${COLORS.LIGHT_GRAY_HOVER}`,
+                                            borderRadius: 2,
+                                            backgroundColor: 'rgba(255, 255, 255, 0.06)'
                                         }}
                                     />
                                 </Box>
-                            ))}
-                        </SortableContext>
+                            )}
 
-                        {/* Add Button */}
-                        {visibleItems.length < MAX_ITEMS && isEditing && (
-                            <Box
-                                sx={{
-                                    display: 'flex',
-                                    justifyContent: 'center',
-                                    alignItems: 'center',
-                                    width: '100%',
-                                    height: '100%'
-                                }}
-                            >
-                                <Box
-                                    sx={{
-                                        height: GROUP_ITEM_HEIGHT,
-                                        width: '100%',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        border: '1px dashed rgba(255, 255, 255, 0.3)',
-                                        borderRadius: '8px',
-                                        cursor: 'pointer',
-                                        '&:hover': {
-                                            borderColor: 'rgba(255, 255, 255, 0.5)',
-                                            backgroundColor: 'rgba(255, 255, 255, 0.05)'
-                                        }
-                                    }}
-                                    title='Edit group to add items'
-                                >
-                                    <AddIcon fontSize='medium' />
+                            {visibleItems.map((item) => {
+                                // The dragged shortcut stays in its cell and follows the pointer by transform
+                                const cell = (item.id === activeId ? undefined : shownCells.get(item.id)) ?? item.cell;
+
+                                return cell && (
+                                    <GroupShortcut
+                                        key={item.id}
+                                        item={item}
+                                        cell={cell}
+                                        grid={grid}
+                                        isEditing={isEditing}
+                                        groupId={id}
+                                        animate={item.id !== settledId}
+                                        onEdit={handleItemEdit}
+                                        onDelete={handleItemDelete}
+                                        onDuplicate={() => handleItemDuplicate(item)}
+                                    />
+                                );
+                            })}
+
+                            {/* Add Button */}
+                            {addSlotCell && (
+                                <Box sx={CELL_SX} style={getCellStyle(addSlotCell, grid)} data-type='group-add-slot'>
+                                    <Box
+                                        sx={{
+                                            height: '100%',
+                                            width: '100%',
+                                            boxSizing: 'border-box',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            border: '1px dashed rgba(255, 255, 255, 0.3)',
+                                            borderRadius: '8px',
+                                            cursor: 'pointer',
+                                            '&:hover': {
+                                                borderColor: 'rgba(255, 255, 255, 0.5)',
+                                                backgroundColor: 'rgba(255, 255, 255, 0.05)'
+                                            }
+                                        }}
+                                        title='Edit group to add items'
+                                    >
+                                        <AddIcon fontSize='medium' />
+                                    </Box>
                                 </Box>
-                            </Box>
-                        )}
+                            )}
+                        </Box>
                     </Box>
                 </Box>
             </DndContext>

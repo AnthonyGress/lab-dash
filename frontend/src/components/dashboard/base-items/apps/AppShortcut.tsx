@@ -135,6 +135,7 @@ export const AppShortcut = ({ url, name, iconName, showLabel, editMode, config, 
         </Box>
     );
 
+    // Every variant fills its cell, so the icon is centred in it the same way in and out of edit mode
     return (
         <>
             {editMode ? (
@@ -147,7 +148,7 @@ export const AppShortcut = ({ url, name, iconName, showLabel, editMode, config, 
                 </Box>
             ) : isWolShortcut ? (
                 <a href='#' onClick={handleWakeOnLan} style={{ width: '100%', height: '100%' }}>
-                    <Box sx={{ ...styles.center }} className='scale'>
+                    <Box sx={{ ...styles.center, width: '100%', height: '100%' }} className='scale'>
                         {shortcutContent}
                     </Box>
                 </a>
@@ -157,7 +158,7 @@ export const AppShortcut = ({ url, name, iconName, showLabel, editMode, config, 
                 </Box>
             ) : (
                 <a href={url} rel='noopener noreferrer' target='_blank' style={{ width: '100%', height: '100%' }}>
-                    <Box sx={{ ...styles.center }} className='scale'>
+                    <Box sx={{ ...styles.center, width: '100%', height: '100%' }} className='scale'>
                         {shortcutContent}
                     </Box>
                 </a>

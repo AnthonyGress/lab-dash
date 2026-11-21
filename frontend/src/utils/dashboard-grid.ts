@@ -1,3 +1,4 @@
+import { getGroupGrid } from './group-grid';
 import { DashboardItem, GridBreakpoint, GridPoint, GridRect, GridSize, ITEM_TYPE } from '../types';
 
 /**
@@ -74,6 +75,11 @@ const GROUP_PROFILE: GridSizeProfile = {
     minHeight: 21,
 };
 
+// A group always shows every row of its layout. Each row after the first adds
+// this much to how short it can be made, which keeps a row tall enough for an
+// icon and its name.
+const GROUP_EXTRA_ROW_MIN_HEIGHT = 7;
+
 const ROW_PROFILE: GridSizeProfile = {
     defaultWidth: FULL_WIDTH,
     defaultHeight: 14,
@@ -92,12 +98,6 @@ const LIST_TYPES = new Set<string>([
 ]);
 
 type GridItemShape = Pick<DashboardItem, 'type' | 'config'>;
-
-/** How many shortcuts a group holds. `maxItems` is a number or a string such as `6_2x3`. */
-export const getGroupItemLimit = (config: DashboardItem['config']): number => {
-    const limit = Number.parseInt(String(config?.maxItems ?? ''), 10);
-    return Number.isFinite(limit) && limit > 0 ? limit : 3;
-};
 
 const getProfile = (item: GridItemShape): GridSizeProfile => {
     switch (item.type) {
@@ -118,7 +118,7 @@ const getProfile = (item: GridItemShape): GridSizeProfile => {
 export const getDefaultGridSize = (item: GridItemShape, breakpoint: GridBreakpoint): GridSize => {
     const profile = getProfile(item);
     // A group with more than one row of shortcuts starts tall enough to show them
-    const isLargeGroup = item.type === ITEM_TYPE.GROUP_WIDGET && getGroupItemLimit(item.config) > 3;
+    const isLargeGroup = item.type === ITEM_TYPE.GROUP_WIDGET && getGroupGrid(item.config).rows > 1;
 
     return {
         w: profile.defaultWidth[breakpoint],
@@ -128,10 +128,11 @@ export const getDefaultGridSize = (item: GridItemShape, breakpoint: GridBreakpoi
 
 export const getGridConstraints = (item: GridItemShape, breakpoint: GridBreakpoint): GridConstraints => {
     const profile = getProfile(item);
+    const extraGroupRows = item.type === ITEM_TYPE.GROUP_WIDGET ? getGroupGrid(item.config).rows - 1 : 0;
 
     return {
         minW: profile.minWidth[breakpoint],
-        minH: profile.minHeight,
+        minH: profile.minHeight + extraGroupRows * GROUP_EXTRA_ROW_MIN_HEIGHT,
         maxW: DASHBOARD_GRID_COLUMNS,
         maxH: MAX_ITEM_ROWS,
     };

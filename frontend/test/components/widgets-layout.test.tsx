@@ -1,5 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { makeItem, renderWithProviders } from './render';
 import { setLive } from './widgets-helpers';
@@ -11,7 +11,7 @@ import { GaugeWidget } from '../../src/components/dashboard/base-items/widgets/S
 import { SystemMonitorWidget } from '../../src/components/dashboard/base-items/widgets/SystemMonitorWidget/SystemMonitorWidget';
 import { WeatherWidget } from '../../src/components/dashboard/base-items/widgets/WeatherWidget';
 import { realtime } from '../../src/realtime/socket';
-import { ITEM_TYPE } from '../../src/types';
+import { DashboardItem, ITEM_TYPE } from '../../src/types';
 
 const GiB = 1024 ** 3;
 
@@ -216,6 +216,422 @@ describe('group widgets', () => {
         expect(screen.queryByText('Quiet')).toBeNull();
         expect(screen.getByAltText('Plex')).toBeTruthy();
         expect(screen.getByTitle('Edit group to add items')).toBeTruthy();
+    });
+});
+
+describe('a group as a grid of its own', () => {
+    const shortcut = (id: string, cell?: { x: number; y: number }) =>
+        ({ id, name: id.toUpperCase(), url: `http://${id}.local`, icon: `${id}.svg`, ...(cell ? { cell } : {}) });
+    const four = ['a', 'b', 'c', 'd'].map(id => shortcut(id));
+
+    const percent = (value: string) => parseFloat(value);
+    /** The cell an element is drawn in, and the shape of the grid, read back from its box */
+    const placeOf = (node: Element | null) => {
+        const { left, top, width, height } = (node as HTMLElement).style;
+
+        return {
+            x: Math.round(percent(left) / percent(width)),
+            y: Math.round(percent(top) / percent(height)),
+            columns: Math.round(100 / percent(width)),
+            rows: Math.round(100 / percent(height))
+        };
+    };
+    const cellOf = (node: Element | null) => {
+        const { x, y } = placeOf(node);
+        return { x, y };
+    };
+    const shortcutNode = (id: string) => document.querySelector(`[data-type="group-item"][data-item-id="${id}"]`) as HTMLElement;
+    const cells = (ids: string[]) => Object.fromEntries(ids.map(id => [id, cellOf(shortcutNode(id))]));
+    const landingCell = () => document.querySelector('[data-type="group-drop-cell"]');
+    const addSlot = () => document.querySelector('[data-type="group-add-slot"]');
+
+    // jsdom lays nothing out, so the group, its grid and its cells are given boxes on screen:
+    // a grid 400 wide and 200 tall, below a 40 tall title
+    const GRID = { left: 0, top: 40, width: 400, height: 200 };
+    const boxOf = (left: number, top: number, width: number, height: number) =>
+        ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+    let layOutSpy: { mockRestore: () => void } | undefined;
+    const layOut = () => layOutSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const { type } = this.dataset;
+
+        if (type === 'group-container') return boxOf(0, 0, 400, 240);
+        if (type === 'group-items') return boxOf(GRID.left, GRID.top, GRID.width, GRID.height);
+        if (type === 'group-item') {
+            const { left, top, width, height } = this.style;
+            return boxOf(
+                GRID.left + (percent(left) / 100) * GRID.width,
+                GRID.top + (percent(top) / 100) * GRID.height,
+                (percent(width) / 100) * GRID.width,
+                (percent(height) / 100) * GRID.height
+            );
+        }
+        return boxOf(0, 0, 0, 0);
+    });
+    const settle = (ms = 0) => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)); });
+    // jsdom counts as a touch device, where a shortcut has to be held this long before it can be dragged
+    const HOLD = 150;
+
+    /** Picks a shortcut up by its middle and carries it a distance across the screen, without letting go */
+    const dragBy = async (node: HTMLElement, x: number, y: number) => {
+        const box = node.getBoundingClientRect();
+        const from = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+
+        fireEvent.pointerDown(node, { ...from, button: 0, isPrimary: true, pointerId: 1 });
+        await settle(HOLD);
+        fireEvent.pointerMove(document, { clientX: from.clientX + x, clientY: from.clientY + y, isPrimary: true, pointerId: 1 });
+        await settle();
+    };
+    // For a moment after a drag ends, clicks are swallowed so that letting go does not also click the shortcut
+    const RELEASE = 60;
+    const drop = async () => {
+        fireEvent.pointerUp(document, { isPrimary: true, pointerId: 1 });
+        await settle(RELEASE);
+    };
+
+    afterEach(() => {
+        layOutSpy?.mockRestore();
+        layOutSpy = undefined;
+    });
+
+    it('has the columns and rows of its layout', () => {
+        const gridOf = (maxItems?: string | number) => {
+            const { unmount } = renderWithProviders(<GroupWidget id='shape' name='Shape' items={four.slice(0, 1)} maxItems={maxItems} />);
+            const { columns, rows } = placeOf(shortcutNode('a'));
+            unmount();
+            return `${columns}x${rows}`;
+        };
+
+        expect(gridOf('3')).toBe('3x1');
+        expect(gridOf('6_3x2')).toBe('3x2');
+        expect(gridOf('6_2x3')).toBe('2x3');
+        expect(gridOf('8_4x2')).toBe('4x2');
+        // Saved before layouts existed
+        expect(gridOf(6)).toBe('3x2');
+        expect(gridOf()).toBe('3x1');
+    });
+
+    it('never has more rows than its layout, however many shortcuts or however little room', () => {
+        renderWithProviders(<GroupWidget id='rows' name='Rows' items={[...four, shortcut('e'), shortcut('f'), shortcut('g'), shortcut('h')]} maxItems='8_4x2' />);
+
+        // Two rows of four: the cells are shares of the grid, so they shrink with it and nothing scrolls out of sight
+        expect(cells(['a', 'd', 'e', 'h'])).toEqual({ a: { x: 0, y: 0 }, d: { x: 3, y: 0 }, e: { x: 0, y: 1 }, h: { x: 3, y: 1 } });
+        expect(getComputedStyle(document.querySelector('[data-type="group-items"]') as HTMLElement).maxHeight).toBe('184px');
+    });
+
+    it('lays shortcuts saved without cells out in list order', () => {
+        renderWithProviders(<GroupWidget id='legacy' name='Legacy' items={four} maxItems='6_3x2' />);
+
+        expect(cells(['a', 'b', 'c', 'd'])).toEqual({ a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, c: { x: 2, y: 0 }, d: { x: 0, y: 1 } });
+        expect(addSlot()).toBeNull();
+        expect(landingCell()).toBeNull();
+    });
+
+    it('draws each shortcut in the cell it was put in and offers the first free cell for a new one', () => {
+        const placed = [shortcut('a', { x: 3, y: 1 }), shortcut('b', { x: 0, y: 0 }), shortcut('c', { x: 2, y: 0 })];
+        renderWithProviders(<GroupWidget id='placed' name='Placed' items={placed} maxItems='8_4x2' isEditing />);
+
+        expect(cells(['a', 'b', 'c'])).toEqual({ a: { x: 3, y: 1 }, b: { x: 0, y: 0 }, c: { x: 2, y: 0 } });
+        expect(cellOf(addSlot())).toEqual({ x: 1, y: 0 });
+    });
+
+    it('offers no cell for a new shortcut when it is full', () => {
+        renderWithProviders(<GroupWidget id='full' name='Full' items={four.slice(0, 3)} maxItems='3' isEditing />);
+
+        expect(addSlot()).toBeNull();
+    });
+
+    it('cannot be rearranged outside edit mode', async () => {
+        layOut();
+        const onItemsChange = vi.fn();
+        renderWithProviders(<GroupWidget id='locked' name='Locked' items={four} maxItems='8_4x2' onItemsChange={onItemsChange} />);
+
+        expect(shortcutNode('a').getAttribute('aria-roledescription')).toBeNull();
+        await dragBy(shortcutNode('a'), 200, 0);
+        expect(landingCell()).toBeNull();
+        await drop();
+        expect(onItemsChange).not.toHaveBeenCalled();
+    });
+
+    it('moves a dragged shortcut to the cell under it, shifting the ones in its way right', async () => {
+        layOut();
+        const onItemsChange = vi.fn();
+        const onItemDragOut = vi.fn();
+        renderWithProviders(
+            <GroupWidget id='move' name='Move' items={four} maxItems='8_4x2' isEditing onItemsChange={onItemsChange} onItemDragOut={onItemDragOut} />
+        );
+
+        expect(shortcutNode('a').getAttribute('aria-roledescription')).toBe('draggable');
+
+        // Two cells to the right, onto C: C and D give way, D wrapping to the next row
+        await dragBy(shortcutNode('a'), 200, 0);
+
+        expect(cellOf(landingCell())).toEqual({ x: 2, y: 0 });
+        expect(cells(['b', 'c', 'd'])).toEqual({ b: { x: 1, y: 0 }, c: { x: 3, y: 0 }, d: { x: 0, y: 1 } });
+        // The dragged shortcut stays in its cell and follows the pointer
+        expect(cellOf(shortcutNode('a'))).toEqual({ x: 0, y: 0 });
+        expect(shortcutNode('a').style.transform).toBe('translate3d(200px, 0px, 0)');
+        expect(onItemsChange).not.toHaveBeenCalled();
+
+        await drop();
+
+        expect(onItemsChange).toHaveBeenCalledTimes(1);
+        expect(onItemsChange.mock.calls[0][0].map((item: { id: string; cell: unknown }) => [item.id, item.cell])).toEqual([
+            ['a', { x: 2, y: 0 }],
+            ['b', { x: 1, y: 0 }],
+            ['c', { x: 3, y: 0 }],
+            ['d', { x: 0, y: 1 }]
+        ]);
+        expect(onItemDragOut).not.toHaveBeenCalled();
+        expect(landingCell()).toBeNull();
+    });
+
+    it('puts the others back when the shortcut is carried on to a free cell', async () => {
+        layOut();
+        const onItemsChange = vi.fn();
+        renderWithProviders(<GroupWidget id='free' name='Free' items={four} maxItems='8_4x2' isEditing onItemsChange={onItemsChange} />);
+
+        await dragBy(shortcutNode('a'), 200, 0);
+        expect(cellOf(shortcutNode('c'))).toEqual({ x: 3, y: 0 });
+
+        // On to the empty cell below C
+        fireEvent.pointerMove(document, { clientX: 250, clientY: 190, isPrimary: true, pointerId: 1 });
+        await settle();
+
+        expect(cellOf(landingCell())).toEqual({ x: 2, y: 1 });
+        expect(cells(['b', 'c', 'd'])).toEqual({ b: { x: 1, y: 0 }, c: { x: 2, y: 0 }, d: { x: 3, y: 0 } });
+
+        await drop();
+        expect(onItemsChange.mock.calls[0][0].map((item: { cell: unknown }) => item.cell)).toEqual([
+            { x: 2, y: 1 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }
+        ]);
+    });
+
+    it('saves nothing when a shortcut is dropped back where it was', async () => {
+        layOut();
+        const onItemsChange = vi.fn();
+        const placed = four.map((item, index) => ({ ...item, cell: { x: index, y: 0 } }));
+        renderWithProviders(<GroupWidget id='same' name='Same' items={placed} maxItems='8_4x2' isEditing onItemsChange={onItemsChange} />);
+
+        await dragBy(shortcutNode('b'), 20, 10);
+        expect(cellOf(landingCell())).toEqual({ x: 1, y: 0 });
+        await drop();
+
+        expect(onItemsChange).not.toHaveBeenCalled();
+    });
+
+    it('hands a shortcut dragged clear of the group to the dashboard instead of moving it', async () => {
+        layOut();
+        const onItemsChange = vi.fn();
+        const onItemDragOut = vi.fn();
+        const previews: boolean[] = [];
+        const listen = (event: Event) => previews.push((event as CustomEvent).detail.dragging);
+        document.addEventListener('dndkit:group-item-preview', listen);
+        renderWithProviders(
+            <GroupWidget id='out' name='Out' items={four} maxItems='8_4x2' isEditing onItemsChange={onItemsChange} onItemDragOut={onItemDragOut} />
+        );
+
+        // Onto C first, then far below the group
+        await dragBy(shortcutNode('a'), 200, 0);
+        expect(cellOf(shortcutNode('c'))).toEqual({ x: 3, y: 0 });
+        fireEvent.pointerMove(document, { clientX: 50, clientY: 600, isPrimary: true, pointerId: 1 });
+        await settle();
+
+        // The shortcuts that made room are back and the dashboard is told to show where it will land
+        expect(landingCell()).toBeNull();
+        expect(cells(['b', 'c', 'd'])).toEqual({ b: { x: 1, y: 0 }, c: { x: 2, y: 0 }, d: { x: 3, y: 0 } });
+        expect(previews).toEqual([true]);
+
+        await drop();
+        document.removeEventListener('dndkit:group-item-preview', listen);
+
+        expect(onItemDragOut).toHaveBeenCalledWith('a');
+        expect(onItemsChange).not.toHaveBeenCalled();
+        expect(previews[previews.length - 1]).toBe(false);
+    });
+
+    it('moves nothing when the drag is cancelled', async () => {
+        layOut();
+        const onItemsChange = vi.fn();
+        renderWithProviders(<GroupWidget id='cancel' name='Cancel' items={four} maxItems='8_4x2' isEditing onItemsChange={onItemsChange} />);
+
+        await dragBy(shortcutNode('a'), 200, 0);
+        expect(landingCell()).not.toBeNull();
+        fireEvent.keyDown(document, { code: 'Escape' });
+        await settle(RELEASE);
+
+        expect(landingCell()).toBeNull();
+        expect(cells(['a', 'c'])).toEqual({ a: { x: 0, y: 0 }, c: { x: 2, y: 0 } });
+        expect(onItemsChange).not.toHaveBeenCalled();
+    });
+
+    it('gives a copy of a shortcut the first free cell', () => {
+        const onItemsChange = vi.fn();
+        const placed = [shortcut('a', { x: 0, y: 0 }), shortcut('b', { x: 2, y: 0 })];
+        renderWithProviders(<GroupWidget id='copy' name='Copy' items={placed} maxItems='8_4x2' isEditing onItemsChange={onItemsChange} />);
+
+        // The first menu belongs to the group, the others to its shortcuts
+        fireEvent.click(screen.getAllByTestId('MoreVertIcon')[2]);
+        const duplicates = screen.getAllByText('Duplicate');
+        fireEvent.click(duplicates[duplicates.length - 1]);
+
+        const saved = onItemsChange.mock.calls[0][0];
+        expect(saved).toHaveLength(3);
+        expect(saved.slice(0, 2)).toEqual(placed);
+        expect(saved[2]).toMatchObject({ name: 'B', url: 'http://b.local', cell: { x: 1, y: 0 } });
+        expect(saved[2].id).not.toBe('b');
+    });
+
+    it('hands a copy to the dashboard when it has no free cell', () => {
+        const onItemsChange = vi.fn();
+        const onItemDuplicate = vi.fn();
+        renderWithProviders(
+            <GroupWidget id='copy-full' name='Copy' items={four.slice(0, 3)} maxItems='3' isEditing onItemsChange={onItemsChange} onItemDuplicate={onItemDuplicate} />
+        );
+
+        fireEvent.click(screen.getAllByTestId('MoreVertIcon')[1]);
+        const duplicates = screen.getAllByText('Duplicate');
+        fireEvent.click(duplicates[duplicates.length - 1]);
+
+        expect(onItemDuplicate).toHaveBeenCalledWith(expect.objectContaining({ name: 'A' }));
+        expect(onItemsChange).not.toHaveBeenCalled();
+    });
+
+    it('makes room where a shortcut from the dashboard would land', () => {
+        const { rerender } = renderWithProviders(<GroupWidget id='hover' name='Hover' items={four} maxItems='8_4x2' dropCell={{ x: 1, y: 0 }} />);
+
+        expect(cellOf(landingCell())).toEqual({ x: 1, y: 0 });
+        expect(cells(['a', 'b', 'c', 'd'])).toEqual({ a: { x: 0, y: 0 }, b: { x: 2, y: 0 }, c: { x: 3, y: 0 }, d: { x: 0, y: 1 } });
+
+        rerender(<GroupWidget id='hover' name='Hover' items={four} maxItems='8_4x2' dropCell={null} />);
+
+        expect(landingCell()).toBeNull();
+        expect(cells(['b', 'c', 'd'])).toEqual({ b: { x: 1, y: 0 }, c: { x: 2, y: 0 }, d: { x: 3, y: 0 } });
+    });
+
+    it('makes no room when it is full', () => {
+        renderWithProviders(<GroupWidget id='hover-full' name='Hover' items={four.slice(0, 3)} maxItems='3' dropCell={{ x: 1, y: 0 }} />);
+
+        expect(landingCell()).toBeNull();
+        expect(cells(['a', 'b', 'c'])).toEqual({ a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, c: { x: 2, y: 0 } });
+    });
+
+    describe('on the dashboard', () => {
+        const plex = makeItem(ITEM_TYPE.APP_SHORTCUT, { id: 'plex', label: 'Plex', url: 'http://plex.local', icon: { path: 'plex.svg', name: 'Plex' }, showLabel: true });
+        const makeGroup = (groupItems: object[], maxItems: string = '8_4x2') =>
+            makeItem(ITEM_TYPE.GROUP_WIDGET, { id: 'tools', label: 'Tools', config: { items: groupItems, maxItems } as DashboardItem['config'] });
+        const renderGroup = (group: DashboardItem, editMode = true) => renderWithProviders(
+            <GroupWidgetItem id={group.id} label={group.label} config={group.config} editMode={editMode} />,
+            { context: { dashboardLayout: [group, plex] } }
+        );
+        /** What the dashboard announces for a shortcut whose middle is at a point on screen */
+        const dragged = (x: number, y: number) => ({
+            id: 'plex',
+            data: { current: { type: ITEM_TYPE.APP_SHORTCUT } },
+            rect: { current: { translated: boxOf(x - 40, y - 40, 80, 80) } }
+        });
+        const overGroup = { id: 'group-widget-droppable-tools', data: { current: { groupId: 'tools' } } };
+        const announce = (name: string, detail: object) => act(() => {
+            document.dispatchEvent(new CustomEvent(`dndkit:${name}`, { detail }));
+        });
+        const savedGroupItems = (context: { saveLayout: unknown }) => {
+            const layout = (context.saveLayout as ReturnType<typeof vi.fn>).mock.calls[0][0] as DashboardItem[];
+            return { layout, saved: layout.find(item => item.id === 'tools')?.config?.items as { id: string; name: string; cell: unknown }[] };
+        };
+
+        it('shows where a shortcut dragged over it would land, until the drag moves on', () => {
+            layOut();
+            renderGroup(makeGroup(four));
+
+            // The middle of the second cell of the first row
+            announce('group-hover', { groupId: 'tools', rect: dragged(150, 90).rect.current.translated });
+            expect(cellOf(landingCell())).toEqual({ x: 1, y: 0 });
+            expect(cellOf(shortcutNode('b'))).toEqual({ x: 2, y: 0 });
+
+            announce('group-hover', { groupId: 'tools', rect: dragged(350, 190).rect.current.translated });
+            expect(cellOf(landingCell())).toEqual({ x: 3, y: 1 });
+            expect(cellOf(shortcutNode('b'))).toEqual({ x: 1, y: 0 });
+
+            // Another group's business
+            announce('group-hover', { groupId: 'other', rect: dragged(50, 90).rect.current.translated });
+            expect(cellOf(landingCell())).toEqual({ x: 3, y: 1 });
+
+            announce('dragover', { over: null, active: dragged(900, 900) });
+            expect(landingCell()).toBeNull();
+
+            announce('group-hover', { groupId: 'tools', rect: dragged(150, 90).rect.current.translated });
+            expect(landingCell()).not.toBeNull();
+            announce('inactive', {});
+            expect(landingCell()).toBeNull();
+        });
+
+        it('takes a shortcut dropped on it into the cell it was dropped on', () => {
+            layOut();
+            const { context } = renderGroup(makeGroup(four));
+
+            announce('app-to-group', { active: dragged(150, 90), over: overGroup, confirmed: true });
+
+            const { layout, saved } = savedGroupItems(context);
+            // The shortcut left the dashboard for the group, and B, C and D made room
+            expect(layout.map(item => item.id)).toEqual(['tools']);
+            expect(saved.map(item => [item.name, item.cell])).toEqual([
+                ['A', { x: 0, y: 0 }],
+                ['B', { x: 2, y: 0 }],
+                ['C', { x: 3, y: 0 }],
+                ['D', { x: 0, y: 1 }],
+                ['Plex', { x: 1, y: 0 }]
+            ]);
+            expect(context.setDashboardLayout).toHaveBeenCalledWith(layout);
+            expect(landingCell()).toBeNull();
+        });
+
+        it('takes a dropped shortcut into its first free cell when it cannot tell where it was dropped', () => {
+            // Nothing has a box here, as before the group is first drawn
+            const { context } = renderGroup(makeGroup([shortcut('a', { x: 1, y: 0 })]));
+
+            announce('app-to-group', { active: dragged(150, 90), over: overGroup, confirmed: true });
+
+            expect(savedGroupItems(context).saved.map(item => [item.name, item.cell])).toEqual([
+                ['A', { x: 1, y: 0 }],
+                ['Plex', { x: 0, y: 0 }]
+            ]);
+        });
+
+        it('takes nothing when it is full, or when the drop was on another group', () => {
+            layOut();
+            const { context, unmount } = renderGroup(makeGroup(four.slice(0, 3), '3'));
+
+            announce('app-to-group', { active: dragged(150, 90), over: overGroup, confirmed: true });
+            expect(context.saveLayout).not.toHaveBeenCalled();
+            unmount();
+
+            const { context: other } = renderGroup(makeGroup(four));
+            announce('app-to-group', {
+                active: dragged(150, 90),
+                over: { id: 'group-widget-droppable-other', data: { current: { groupId: 'other' } } },
+                confirmed: true
+            });
+            expect(other.saveLayout).not.toHaveBeenCalled();
+        });
+
+        it('keeps a shortcut in its cell when the shortcut is edited', async () => {
+            const { context } = renderGroup(makeGroup([shortcut('a', { x: 3, y: 1 }), shortcut('b', { x: 0, y: 0 })]));
+
+            // The first menu belongs to the group, the second to shortcut A
+            fireEvent.click(screen.getAllByTestId('MoreVertIcon')[1]);
+            const edits = screen.getAllByText('Edit');
+            fireEvent.click(edits[edits.length - 1]);
+
+            const name = await screen.findByLabelText(/^Shortcut Name/) as HTMLInputElement;
+            await waitFor(() => expect(name.value).toBe('A'));
+            fireEvent.change(name, { target: { value: 'Alpha' } });
+            fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+
+            await waitFor(() => expect(context.saveLayout).toHaveBeenCalled());
+            expect(savedGroupItems(context).saved.map(item => [item.name, item.cell])).toEqual([
+                ['Alpha', { x: 3, y: 1 }],
+                ['B', { x: 0, y: 0 }]
+            ]);
+        });
     });
 });
 

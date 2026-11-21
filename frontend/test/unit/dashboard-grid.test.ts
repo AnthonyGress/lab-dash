@@ -7,7 +7,6 @@ import {
     getGridConstraints,
     getGridRect,
     getGridRowCount,
-    getGroupItemLimit,
     layoutDashboardGrid,
     moveDashboardGridItem,
     placeDashboardGridItem,
@@ -117,8 +116,24 @@ describe('sizes per item type', () => {
         assert.deepEqual(getDefaultGridSize(group('3'), 'lg'), { w: 12, h: 26 });
         assert.deepEqual(getDefaultGridSize(group('6_2x3'), 'lg'), { w: 12, h: 52 });
         assert.deepEqual(getDefaultGridSize(group(8), 'md'), { w: 18, h: 52 });
-        assert.equal(getGroupItemLimit(undefined), 3);
-        assert.equal(getGroupItemLimit({ maxItems: '8_4x2' }), 8);
+        assert.deepEqual(getDefaultGridSize(group('6_3x2'), 'lg'), { w: 12, h: 52 });
+        // No layout at all: three shortcuts in a row
+        assert.deepEqual(getDefaultGridSize({ type: ITEM_TYPE.GROUP_WIDGET }, 'lg'), { w: 12, h: 26 });
+    });
+
+    it('keeps a group tall enough for every row of its layout', () => {
+        const minHeight = (maxItems: string | number) =>
+            getGridConstraints({ type: ITEM_TYPE.GROUP_WIDGET, config: { maxItems } }, 'lg').minH;
+
+        assert.equal(minHeight('3'), 21);
+        assert.equal(minHeight('6_3x2'), 28);
+        assert.equal(minHeight('8_4x2'), 28);
+        assert.equal(minHeight('6_2x3'), 35);
+        // Never taller than a new group of that layout starts out
+        for (const maxItems of ['3', '6_3x2', '8_4x2', '6_2x3']) {
+            const group = { type: ITEM_TYPE.GROUP_WIDGET, config: { maxItems } };
+            assert.ok(getGridConstraints(group, 'lg').minH <= getDefaultGridSize(group, 'lg').h, maxItems);
+        }
     });
 
     it('limits how small and large an item can get', () => {

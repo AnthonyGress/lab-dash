@@ -26,7 +26,6 @@ import {
     getGridRect,
     getGridRectStyle,
     getGridRowCount,
-    getGroupItemLimit,
     layoutDashboardGrid,
     MOBILE_GRID_BREAKPOINTS,
     moveDashboardGridItem,
@@ -35,6 +34,7 @@ import {
     snapGridPoint,
     snapGridSize,
 } from '../../utils/dashboard-grid';
+import { getGroupGrid } from '../../utils/group-grid';
 import { lazyComponent } from '../lazy';
 import { CenteredModal } from '../modals/CenteredModal';
 import { ConfirmationOptions, PopupManager } from '../modals/PopupManager';
@@ -277,7 +277,7 @@ export const DashboardGrid: React.FC = () => {
         }
 
         const group = latest.current.layout.find(item => item.id === groupId);
-        const hasRoom = group !== undefined && (group.config?.items?.length ?? 0) < getGroupItemLimit(group.config);
+        const hasRoom = group !== undefined && (group.config?.items?.length ?? 0) < getGroupGrid(group.config).limit;
 
         return hasRoom ? groupId : null;
     };
@@ -295,13 +295,17 @@ export const DashboardGrid: React.FC = () => {
             return;
         }
 
-        if (getDropGroupId(event)) {
+        const dropGroupId = getDropGroupId(event);
+
+        if (dropGroupId) {
             // The shortcut is about to join the group: leave the layout alone
             if (gesture.request !== 'group') {
                 gesture.request = 'group';
                 setPreview(null);
                 setIsOverGroup(true);
             }
+            // The group shows which of its cells the shortcut would land in
+            dispatchDndKitEvent('group-hover', { groupId: dropGroupId, rect: event.active.rect.current.translated });
             return;
         }
 

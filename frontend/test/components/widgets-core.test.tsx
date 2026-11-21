@@ -39,6 +39,32 @@ describe('app shortcuts', () => {
         expect(screen.queryByRole('link')).toBeNull();
     });
 
+    it('fills its cell in every mode, so the icon does not move when edit mode is switched', () => {
+        const variants = {
+            'edit mode': <AppShortcut url='http://plex.local' name='Plex' iconName='plex.svg' showLabel editMode />,
+            'a link': <AppShortcut url='http://plex.local' name='Plex' iconName='plex.svg' showLabel />,
+            'wake-on-lan': <AppShortcut name='Plex' iconName='plex.svg' showLabel config={{ isWol: true, macAddress: 'AA:BB:CC:DD:EE:FF' }} />,
+            'health check only': <AppShortcut name='Plex' iconName='plex.svg' showLabel config={{ healthUrl: 'http://plex.local/health' }} />,
+            'a preview': <AppShortcut url='http://plex.local' name='Plex' iconName='plex.svg' showLabel isPreview />
+        };
+
+        for (const [variant, shortcut] of Object.entries(variants)) {
+            const { container, unmount } = renderWithProviders(shortcut);
+            // The box that centres the icon and label, and everything between it and the cell
+            let box = container.querySelector('.scale') as HTMLElement;
+
+            expect(getComputedStyle(box).alignItems, variant).toBe('center');
+            expect(getComputedStyle(box).justifyContent, variant).toBe('center');
+            while (box !== container) {
+                // A link sizes itself inline, a box through its class
+                expect(getComputedStyle(box).height, variant).toBe('100%');
+                expect(getComputedStyle(box).width, variant).toBe('100%');
+                box = box.parentElement as HTMLElement;
+            }
+            unmount();
+        }
+    });
+
     it('sends a wake-on-lan packet instead of opening a page', async () => {
         renderWithProviders(
             <AppShortcut name='NAS' iconName='nas.svg' showLabel config={{ isWol: true, macAddress: 'AA:BB:CC:DD:EE:FF', port: '9' }} />

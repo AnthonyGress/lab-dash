@@ -5,8 +5,9 @@ import shortid from 'shortid';
 
 import GroupWidget from './GroupWidget';
 import { useAppContext } from '../../../../context/useAppContext';
-import { DashboardItem, ITEM_TYPE } from '../../../../types';
+import { DashboardItem, GridPoint, ITEM_TYPE } from '../../../../types';
 import { GroupItem } from '../../../../types/group';
+import { addGroupItem, getGroupCellAt, getGroupGrid } from '../../../../utils/group-grid';
 import { lazyComponent } from '../../../lazy';
 import { CenteredModal } from '../../../modals/CenteredModal';
 import { ConfirmationOptions, PopupManager } from '../../../modals/PopupManager';
@@ -61,6 +62,8 @@ export const GroupWidgetItem: React.FC<Props> = ({
     const [isCurrentDropTarget, setIsCurrentDropTarget] = useState(false);
     const [itemBeingDraggedOut, setItemBeingDraggedOut] = useState<string | null>(null);
     const [draggingOutStarted, setDraggingOutStarted] = useState(false);
+    // The cell a shortcut dragged over the group from the dashboard would land in
+    const [dropCell, setDropCell] = useState<GridPoint | null>(null);
 
     // Ensure config.items is always initialized
     const ensureItems = useCallback(() => {
@@ -161,6 +164,12 @@ export const GroupWidgetItem: React.FC<Props> = ({
             adminOnly: updatedItem.adminOnly || false,
             showLabel: updatedItem.showLabel ?? true
         };
+
+        // Editing a shortcut leaves it where it is in the group
+        const cell = currentItems.find(item => item.id === itemId)?.cell;
+        if (cell) {
+            updatedGroupItem.cell = cell;
+        }
 
         // Add WoL properties if they exist
         if (updatedItem.config?.isWol) {
@@ -320,8 +329,23 @@ export const GroupWidgetItem: React.FC<Props> = ({
         // We'll let the DashboardGrid's drag end handler clear the backdrop
     }, [dashboardLayout, config, id, setDashboardLayout, saveLayout, notifyGroupItemDrag]);
 
-    // Add an app shortcut to the group
-    const addAppShortcutToGroup = useCallback((shortcutItem: DashboardItem) => {
+    // The cell of the group's grid under the middle of a box on screen
+    const getCellUnder = useCallback((rect?: { left: number; top: number; width: number; height: number } | null): GridPoint | null => {
+        const gridNode = document.querySelector(`[data-group-id="${id}"][data-type="group-items"]`);
+
+        if (!rect || !gridNode) {
+            return null;
+        }
+
+        return getGroupCellAt(
+            gridNode.getBoundingClientRect(),
+            { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+            getGroupGrid(config)
+        );
+    }, [id, config]);
+
+    // Add an app shortcut to the group: in the given cell, or else the first free one
+    const addAppShortcutToGroup = useCallback((shortcutItem: DashboardItem, cell?: GridPoint | null) => {
         if (!dashboardLayout) {
             console.error('Missing dashboardLayout');
             return;
@@ -330,22 +354,11 @@ export const GroupWidgetItem: React.FC<Props> = ({
         // Ensure config exists with defaults for new groups
         const safeConfig = config || { maxItems: '3', showLabel: true, items: [] };
 
-        // Use the configured maxItems or parse from the special format strings
-        const maxItemsStr = String(safeConfig.maxItems || 3);
-        let MAX_ITEMS = 3;
-
-        if (maxItemsStr === '6_2x3' || maxItemsStr === '6_3x2') {
-            MAX_ITEMS = 6;
-        } else if (maxItemsStr === '8_4x2') {
-            MAX_ITEMS = 8;
-        } else {
-            MAX_ITEMS = parseInt(maxItemsStr, 10) || 3;
-        }
-
+        const grid = getGroupGrid(safeConfig);
         const currentItems = ensureItems();
 
         // Check if we already have maximum items
-        if (currentItems.length >= MAX_ITEMS) {
+        if (currentItems.length >= grid.limit) {
             return;
         }
 
@@ -380,8 +393,8 @@ export const GroupWidgetItem: React.FC<Props> = ({
             }
         }
 
-        // Create updated group items
-        const updatedItems = [...currentItems, newGroupItem];
+        // Create updated group items, making room for the shortcut where it was dropped
+        const updatedItems = addGroupItem(currentItems, newGroupItem, grid, cell);
 
         // Clone the dashboardLayout to avoid mutation
 
@@ -500,8 +513,11 @@ export const GroupWidgetItem: React.FC<Props> = ({
                 } else {
                     setIsCurrentDropTarget(false);
                 }
-            } else if (isCurrentDropTarget) {
-                setIsCurrentDropTarget(false);
+            } else {
+                setDropCell(null);
+                if (isCurrentDropTarget) {
+                    setIsCurrentDropTarget(false);
+                }
             }
 
             // If we're dragging a group item
@@ -523,9 +539,23 @@ export const GroupWidgetItem: React.FC<Props> = ({
             }
         };
 
+        // A shortcut dragged over this group from the dashboard: show where in the group it would land
+        const handleGroupHover = (event: any) => {
+            const { groupId, rect } = event.detail || {};
+
+            if (groupId !== id) {
+                return;
+            }
+
+            const cell = getCellUnder(rect);
+            setDropCell(current => (current && cell && current.x === cell.x && current.y === cell.y ? current : cell));
+        };
+
         // Special handler for direct app shortcut to group drop
         const handleAppToGroup = (event: any) => {
             const { active, over, confirmed } = event.detail || {};
+
+            setDropCell(null);
 
             // Only process if this is a confirmed drop (not just a hover)
             if (!confirmed) {
@@ -548,10 +578,10 @@ export const GroupWidgetItem: React.FC<Props> = ({
                 active?.data?.current?.type === ITEM_TYPE.BLANK_APP;
 
             if (isForThisGroup && isAppShortcutType) {
-                // Find the app shortcut and add it to this group
+                // Find the app shortcut and add it to this group, in the cell it was dropped on
                 const shortcutIndex = dashboardLayout.findIndex(item => item.id === active.id);
                 if (shortcutIndex !== -1) {
-                    addAppShortcutToGroup(dashboardLayout[shortcutIndex]);
+                    addAppShortcutToGroup(dashboardLayout[shortcutIndex], getCellUnder(active?.rect?.current?.translated));
                 }
             }
 
@@ -565,6 +595,7 @@ export const GroupWidgetItem: React.FC<Props> = ({
             // Reset the states
             setItemBeingDraggedOut(null);
             setDraggingOutStarted(false);
+            setDropCell(null);
 
             // Always explicitly hide backdrop on drag end
             notifyGroupItemDrag(false);
@@ -617,6 +648,7 @@ export const GroupWidgetItem: React.FC<Props> = ({
             setIsCurrentDropTarget(false);
             setItemBeingDraggedOut(null);
             setDraggingOutStarted(false);
+            setDropCell(null);
 
             // Always explicitly hide backdrop on inactive
             notifyGroupItemDrag(false);
@@ -628,6 +660,7 @@ export const GroupWidgetItem: React.FC<Props> = ({
         document.addEventListener('dndkit:dragend', handleDndKitDragEnd);
         document.addEventListener('dndkit:inactive', handleDndKitInactive);
         document.addEventListener('dndkit:app-to-group', handleAppToGroup);
+        document.addEventListener('dndkit:group-hover', handleGroupHover);
 
         return () => {
             document.removeEventListener('dndkit:active', handleDndKitDragStart);
@@ -635,8 +668,9 @@ export const GroupWidgetItem: React.FC<Props> = ({
             document.removeEventListener('dndkit:dragend', handleDndKitDragEnd);
             document.removeEventListener('dndkit:inactive', handleDndKitInactive);
             document.removeEventListener('dndkit:app-to-group', handleAppToGroup);
+            document.removeEventListener('dndkit:group-hover', handleGroupHover);
         };
-    }, [id, dashboardLayout, addAppShortcutToGroup, isOver, notifyGroupItemDrag, itemBeingDraggedOut, draggingOutStarted, isCurrentDropTarget]);
+    }, [id, dashboardLayout, addAppShortcutToGroup, getCellUnder, isOver, notifyGroupItemDrag, itemBeingDraggedOut, draggingOutStarted, isCurrentDropTarget]);
 
     // Additional droppable for the entire widget area to expand hitbox
     const { setNodeRef: setDroppableRef, isOver: isDroppableOver } = useDroppable({
@@ -827,6 +861,7 @@ export const GroupWidgetItem: React.FC<Props> = ({
                     onItemDelete={handleItemDelete}
                     onItemDuplicate={handleItemDuplicate}
                     maxItems={getMaxItems()}
+                    dropCell={dropCell}
                     isHighlighted={isOver || isCurrentDropTarget}
                     showLabel={config?.showLabel !== undefined ? config.showLabel : true}
                 />
