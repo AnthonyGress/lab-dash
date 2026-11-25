@@ -241,6 +241,8 @@ describe('a group as a grid of its own', () => {
         return { x, y };
     };
     const shortcutNode = (id: string) => document.querySelector(`[data-type="group-item"][data-item-id="${id}"]`) as HTMLElement;
+    /** The shortcut itself inside its cell: the part that is grabbed to drag it */
+    const tileOf = (id: string) => shortcutNode(id).querySelector('[data-type="group-item-tile"]') as HTMLElement;
     const cells = (ids: string[]) => Object.fromEntries(ids.map(id => [id, cellOf(shortcutNode(id))]));
     const landingCell = () => document.querySelector('[data-type="group-drop-cell"]');
     const addSlot = () => document.querySelector('[data-type="group-add-slot"]');
@@ -271,16 +273,19 @@ describe('a group as a grid of its own', () => {
     // jsdom counts as a touch device, where a shortcut has to be held this long before it can be dragged
     const HOLD = 150;
 
-    /** Picks a shortcut up by its middle and carries it a distance across the screen, without letting go */
-    const dragBy = async (node: HTMLElement, x: number, y: number) => {
+    /** Presses on an element at the middle of a shortcut's cell and carries the pointer a distance across the screen, without letting go */
+    const pressAndCarry = async (target: HTMLElement, node: HTMLElement, x: number, y: number) => {
         const box = node.getBoundingClientRect();
         const from = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
 
-        fireEvent.pointerDown(node, { ...from, button: 0, isPrimary: true, pointerId: 1 });
+        fireEvent.pointerDown(target, { ...from, button: 0, isPrimary: true, pointerId: 1 });
         await settle(HOLD);
         fireEvent.pointerMove(document, { clientX: from.clientX + x, clientY: from.clientY + y, isPrimary: true, pointerId: 1 });
         await settle();
     };
+    /** Picks a shortcut up by its middle and carries it a distance across the screen, without letting go */
+    const dragBy = (node: HTMLElement, x: number, y: number) =>
+        pressAndCarry(node.querySelector('[data-type="group-item-tile"]') as HTMLElement, node, x, y);
     // For a moment after a drag ends, clicks are swallowed so that letting go does not also click the shortcut
     const RELEASE = 60;
     const drop = async () => {
@@ -315,7 +320,42 @@ describe('a group as a grid of its own', () => {
 
         // Two rows of four: the cells are shares of the grid, so they shrink with it and nothing scrolls out of sight
         expect(cells(['a', 'd', 'e', 'h'])).toEqual({ a: { x: 0, y: 0 }, d: { x: 3, y: 0 }, e: { x: 0, y: 1 }, h: { x: 3, y: 1 } });
-        expect(getComputedStyle(document.querySelector('[data-type="group-items"]') as HTMLElement).maxHeight).toBe('184px');
+    });
+
+    it('shares spare height out as equal gaps above, between and below its rows', () => {
+        const styleOf = (selector: string) => getComputedStyle(document.querySelector(selector) as HTMLElement);
+        /** The most height the grid takes in a room of a given height, from its layout */
+        const gridHeightOf = (maxItems: string, room: number) => {
+            const { unmount } = renderWithProviders(<GroupWidget id='gaps' name='Gaps' items={four.slice(0, 1)} maxItems={maxItems} isEditing dropCell={{ x: 1, y: 0 }} />);
+            const { maxHeight } = styleOf('[data-type="group-items"]');
+
+            // A shortcut, the cell a new one would go in and the cell a dragged one would land in are all capped
+            // at full height and centred in their cells, which hold half a gap on either side of them
+            for (const selector of ['[data-type="group-item"]', '[data-type="group-add-slot"]', '[data-type="group-drop-cell"]']) {
+                expect(styleOf(selector).alignItems).toBe('center');
+                expect(styleOf(`${selector} > *`).maxHeight).toBe('84px');
+            }
+            unmount();
+
+            // jsdom lays nothing out, but does reduce the rule to a share of the room plus one shortcut
+            const share = /^calc\(([\d.]+) \* \(100% \+ 84px\)\)$/.exec(maxHeight);
+            expect(share).not.toBeNull();
+            return Number(share![1]) * (room + 84);
+        };
+
+        // The gap that splits the spare height equally: the grid is centred and one gap short of the room,
+        // half a gap at either end, and each of its rows is a full-height shortcut and a gap
+        const ROOM = 300;
+        for (const [maxItems, rows] of [['3', 1], ['8_4x2', 2], ['6_2x3', 3]] as const) {
+            const gap = (ROOM - rows * 84) / (rows + 1);
+            const gridHeight = gridHeightOf(maxItems, ROOM);
+
+            expect(gridHeight).toBeCloseTo(ROOM - gap, 2);
+            expect(gridHeight / rows).toBeCloseTo(84 + gap, 2);
+        }
+
+        // In a room too small for full-height shortcuts the rule asks for more than the room, so the grid just fills it
+        expect(gridHeightOf('8_4x2', 120)).toBeGreaterThan(120);
     });
 
     it('lays shortcuts saved without cells out in list order', () => {
@@ -345,7 +385,7 @@ describe('a group as a grid of its own', () => {
         const onItemsChange = vi.fn();
         renderWithProviders(<GroupWidget id='locked' name='Locked' items={four} maxItems='8_4x2' onItemsChange={onItemsChange} />);
 
-        expect(shortcutNode('a').getAttribute('aria-roledescription')).toBeNull();
+        expect(tileOf('a').getAttribute('aria-roledescription')).toBeNull();
         await dragBy(shortcutNode('a'), 200, 0);
         expect(landingCell()).toBeNull();
         await drop();
@@ -360,7 +400,7 @@ describe('a group as a grid of its own', () => {
             <GroupWidget id='move' name='Move' items={four} maxItems='8_4x2' isEditing onItemsChange={onItemsChange} onItemDragOut={onItemDragOut} />
         );
 
-        expect(shortcutNode('a').getAttribute('aria-roledescription')).toBe('draggable');
+        expect(tileOf('a').getAttribute('aria-roledescription')).toBe('draggable');
 
         // Two cells to the right, onto C: C and D give way, D wrapping to the next row
         await dragBy(shortcutNode('a'), 200, 0);
@@ -383,6 +423,19 @@ describe('a group as a grid of its own', () => {
         ]);
         expect(onItemDragOut).not.toHaveBeenCalled();
         expect(landingCell()).toBeNull();
+    });
+
+    it('is not dragged by the space around a shortcut in its cell', async () => {
+        layOut();
+        const onItemsChange = vi.fn();
+        renderWithProviders(<GroupWidget id='space' name='Space' items={four} maxItems='8_4x2' isEditing onItemsChange={onItemsChange} />);
+
+        // Pressing the cell rather than the shortcut in it: left for the dashboard, which drags the group
+        await pressAndCarry(shortcutNode('a'), shortcutNode('a'), 200, 0);
+        expect(landingCell()).toBeNull();
+        expect(shortcutNode('a').style.transform).toBe('');
+        await drop();
+        expect(onItemsChange).not.toHaveBeenCalled();
     });
 
     it('puts the others back when the shortcut is carried on to a free cell', async () => {

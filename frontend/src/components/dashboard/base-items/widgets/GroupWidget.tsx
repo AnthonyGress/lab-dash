@@ -65,8 +65,9 @@ type Gesture = {
     cell?: GridPoint;
 };
 
-// A row is this tall when the group has the room, and an equal share of its height when it does not
+// A shortcut is this tall when the group has the room, and an equal share of its height when it does not
 const GROUP_ITEM_HEIGHT = 84;
+// The least space between shortcuts, and between them and the edges of the group
 const GROUP_ITEM_GAP = 8;
 const MOVE_TRANSITION = ['left', 'top'].map(property => `${property} 180ms ease`).join(', ');
 
@@ -78,6 +79,16 @@ const CELL_SX = {
     position: 'absolute',
     boxSizing: 'border-box',
     padding: `${GROUP_ITEM_GAP / 2}px`,
+    display: 'flex',
+    alignItems: 'center',
+};
+
+// What a cell holds fills it up to the full height of a shortcut, centred in what is left over
+const TILE_SX = {
+    width: '100%',
+    minWidth: 0,
+    height: '100%',
+    maxHeight: `${GROUP_ITEM_HEIGHT}px`,
 };
 
 /** The box of a cell of the group's grid, as a share of the grid. */
@@ -137,14 +148,7 @@ const GroupShortcut: React.FC<GroupShortcutProps> = ({
     return (
         <Box
             ref={setNodeRef}
-            {...(isEditing ? attributes : {})}
-            {...(isEditing ? listeners : {})}
-            sx={{
-                ...CELL_SX,
-                cursor: isEditing ? 'grab' : 'pointer',
-                touchAction: 'none', // Ensure touch events are captured properly on mobile
-                '&:focus-visible': { outline: 'none' }
-            }}
+            sx={CELL_SX}
             // Geometry changes on every pointer move, so it is set inline rather than through a generated class
             style={{
                 ...getCellStyle(cell, grid),
@@ -157,32 +161,45 @@ const GroupShortcut: React.FC<GroupShortcutProps> = ({
             data-group-id={groupId}
             data-type='group-item'
         >
-            <WidgetContainer
-                editMode={isEditing}
-                id={item.id}
-                onEdit={handleEdit}
-                onDelete={handleDelete}
-                onDuplicate={handleDuplicate}
-                url={item.healthUrl || item.url}
-                healthCheckType={item.healthCheckType === 'ping' ? 'ping' : 'http'}
-                groupItem
+            {/* Only the shortcut itself is grabbed: the space around it in its cell still drags the group */}
+            <Box
+                {...(isEditing ? attributes : {})}
+                {...(isEditing ? listeners : {})}
+                sx={{
+                    ...TILE_SX,
+                    cursor: isEditing ? 'grab' : 'pointer',
+                    touchAction: 'none', // Ensure touch events are captured properly on mobile
+                    '&:focus-visible': { outline: 'none' }
+                }}
+                data-type='group-item-tile'
             >
-                <AppShortcut
-                    url={item.url}
-                    name={item.name}
-                    iconName={item.icon || ''}
-                    showLabel={item.showLabel ?? true}
+                <WidgetContainer
                     editMode={isEditing}
-                    config={{
-                        isWol: item.isWol,
-                        macAddress: item.macAddress,
-                        broadcastAddress: item.broadcastAddress,
-                        port: item.port,
-                        healthUrl: item.healthUrl,
-                        healthCheckType: item.healthCheckType
-                    }}
-                />
-            </WidgetContainer>
+                    id={item.id}
+                    onEdit={handleEdit}
+                    onDelete={handleDelete}
+                    onDuplicate={handleDuplicate}
+                    url={item.healthUrl || item.url}
+                    healthCheckType={item.healthCheckType === 'ping' ? 'ping' : 'http'}
+                    groupItem
+                >
+                    <AppShortcut
+                        url={item.url}
+                        name={item.name}
+                        iconName={item.icon || ''}
+                        showLabel={item.showLabel ?? true}
+                        editMode={isEditing}
+                        config={{
+                            isWol: item.isWol,
+                            macAddress: item.macAddress,
+                            broadcastAddress: item.broadcastAddress,
+                            port: item.port,
+                            healthUrl: item.healthUrl,
+                            healthCheckType: item.healthCheckType
+                        }}
+                    />
+                </WidgetContainer>
+            </Box>
         </Box>
     );
 };
@@ -626,7 +643,9 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
 
                     {/* The room the shortcuts have */}
                     <Box sx={{ flex: 1, minHeight: 0, position: 'relative' }}>
-                        {/* The grid: fills that room up to full-height rows, centred in what is left over */}
+                        {/* The grid: height the room has to spare is shared out as equal gaps above, between and
+                            below the rows. Each row holds one gap, half on either side of its shortcut, so the
+                            grid is one gap short of the room and centred in it. With none to spare it fills the room. */}
                         <Box
                             ref={gridRef}
                             data-type='group-items'
@@ -635,15 +654,14 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
                                 position: 'absolute',
                                 inset: `${GROUP_ITEM_GAP / 2}px`,
                                 margin: 'auto',
-                                maxHeight: `${grid.rows * (GROUP_ITEM_HEIGHT + GROUP_ITEM_GAP)}px`
+                                maxHeight: `calc((100% + ${GROUP_ITEM_HEIGHT}px) * ${grid.rows} / ${grid.rows + 1})`
                             }}
                         >
                             {landingCell && (
                                 <Box sx={CELL_SX} style={getCellStyle(landingCell, grid)} data-type='group-drop-cell'>
                                     <Box
                                         sx={{
-                                            width: '100%',
-                                            height: '100%',
+                                            ...TILE_SX,
                                             boxSizing: 'border-box',
                                             border: `2px dashed ${COLORS.LIGHT_GRAY_HOVER}`,
                                             borderRadius: 2,
@@ -678,8 +696,7 @@ const GroupWidget: React.FC<GroupWidgetProps> = ({
                                 <Box sx={CELL_SX} style={getCellStyle(addSlotCell, grid)} data-type='group-add-slot'>
                                     <Box
                                         sx={{
-                                            height: '100%',
-                                            width: '100%',
+                                            ...TILE_SX,
                                             boxSizing: 'border-box',
                                             display: 'flex',
                                             alignItems: 'center',
