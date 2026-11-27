@@ -316,6 +316,35 @@ describe('media server widget', () => {
         expect(screen.getByText('Emby')).toBeTruthy();
         expect(screen.getByText('Jellyfin is unreachable')).toBeTruthy();
     });
+
+    it('loads Jellyfin artwork from the media server itself', () => {
+        const withArt = { ...session, NowPlayingItem: { ...session.NowPlayingItem, ImageTags: { Primary: 'tag1' } } };
+        setLive('media.sessions', 'media-art', { data: { sessions: [withArt], libraryStats: { tvShows: 1, movies: 1 } } });
+        renderWithProviders(<MediaServerWidget id='media-art' config={{ host: 'jf.local', port: '8096', _hasApiKey: true }} />);
+
+        expect((screen.getByAltText('Severance S2E1') as HTMLImageElement).src)
+            .toBe('http://jf.local:8096/Items/i1/Images/Primary?tag=tag1&maxHeight=80&maxWidth=80&quality=90');
+        expect((screen.getByAltText('Jellyfin') as HTMLImageElement).src).toMatch(/\/icons\/jellyfin\.svg$/);
+    });
+
+    it('shows the artwork the server sends for Plex and opens the Plex web app', () => {
+        const poster = 'data:image/jpeg;base64,cG9zdGVy';
+        const plexSession = { ...session, NowPlayingItem: { ...session.NowPlayingItem, ImageUrl: poster } };
+        setLive('media.sessions', 'media-plex', { data: { sessions: [plexSession], libraryStats: { tvShows: 3, movies: 4 } } });
+        const opened: string[] = [];
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+            opened.push(this.href);
+        });
+        renderWithProviders(<MediaServerWidget id='media-plex' config={{ host: 'plex.local', port: '32400', ssl: true, _hasApiKey: true, clientType: 'plex' }} />);
+
+        expect((screen.getByAltText('Severance S2E1') as HTMLImageElement).src).toBe(poster);
+        expect((screen.getByAltText('Plex') as HTMLImageElement).src).toMatch(/\/icons\/plex-white\.svg$/);
+
+        fireEvent.click(screen.getByText('Plex'));
+        click.mockRestore();
+
+        expect(opened).toEqual(['https://plex.local:32400/web']);
+    });
 });
 
 describe('media request manager widget', () => {

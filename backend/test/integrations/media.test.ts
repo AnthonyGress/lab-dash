@@ -94,11 +94,199 @@ describe('Jellyfin', () => {
     });
 
     it('explains unsupported servers and rejected keys', async () => {
-        addItem('plex', 'media-server-widget', { clientType: 'plex', host: '127.0.0.1', port: '1', apiKey: 'k' });
-        assert.throws(() => registry.resolveTopic('media.sessions', GUEST, 'plex'), /plex is not yet supported/);
+        addItem('kodi', 'media-server-widget', { clientType: 'kodi', host: '127.0.0.1', port: '1', apiKey: 'k' });
+        assert.throws(() => registry.resolveTopic('media.sessions', GUEST, 'kodi'), /kodi is not yet supported/);
 
         addItem('jellyfin-wrong', 'media-server-widget', { host: '127.0.0.1', port: String(fake.port), apiKey: 'nope' });
         await assert.rejects(read('media.sessions', 'jellyfin-wrong'), { message: 'Jellyfin rejected the saved credentials' });
+    });
+});
+
+describe('Plex', () => {
+    let fake: Fake;
+    let posterStatus = 200;
+    let posterType = 'image/jpeg';
+    let idle = false;
+    const paths = () => fake.seen.map(request => request.url.split('?')[0]);
+    const poster = `data:image/jpeg;base64,${Buffer.from('poster-bytes').toString('base64')}`;
+
+    before(async () => {
+        fake = await startFake((request, response) => {
+            if (request.headers['x-plex-token'] !== 'plex-key') {
+                response.writeHead(401).end();
+                return;
+            }
+            const path = request.url.split('?')[0];
+            if (path === '/status/sessions') {
+                json(response, {
+                    MediaContainer: idle ? { size: 0 } : {
+                        size: 3,
+                        Metadata: [
+                            {
+                                sessionKey: '7', ratingKey: '101', type: 'episode', title: 'Pilot', grandparentTitle: 'Show', parentTitle: 'Season 2',
+                                index: 1, parentIndex: 2, year: 2024, duration: 1200000, viewOffset: 600000,
+                                thumb: '/library/metadata/101/thumb/1', grandparentThumb: '/library/metadata/100/thumb/1',
+                                User: { id: '1', title: 'bob', thumb: 'https://plex.tv/users/abc/avatar' },
+                                Player: { title: 'TV', product: 'Plex for LG', state: 'playing', address: '203.0.113.9', machineIdentifier: 'm1' },
+                                Session: { id: 'abc', location: 'wan' },
+                                Media: [{ Part: [{ file: '/media/show/s02e01.mkv' }] }]
+                            },
+                            {
+                                sessionKey: '8', ratingKey: '202', type: 'movie', title: 'Dune', year: 2021, duration: 9000000, viewOffset: 0,
+                                thumb: '/library/metadata/202/thumb/5',
+                                User: { title: 'ann' },
+                                Player: { title: 'Phone', product: 'Plex for iOS', state: 'paused' },
+                                TranscodeSession: { videoDecision: 'transcode', audioDecision: 'copy' }
+                            },
+                            {
+                                sessionKey: '9', ratingKey: '303', type: 'track', title: 'Song', grandparentTitle: 'Artist', parentTitle: 'Album',
+                                index: 4, duration: 180000, viewOffset: 90000, parentThumb: '/library/metadata/300/thumb/2',
+                                User: { title: 'cat' },
+                                Player: { title: 'Speaker', product: 'Plexamp', state: 'buffering' },
+                                TranscodeSession: { videoDecision: 'copy', audioDecision: 'copy' }
+                            }
+                        ]
+                    }
+                });
+            } else if (path === '/library/sections') {
+                json(response, {
+                    MediaContainer: {
+                        Directory: [
+                            { key: '1', type: 'movie' }, { key: '2', type: 'show' }, { key: '3', type: 'show' }, { key: '4', type: 'artist' }
+                        ]
+                    }
+                });
+            } else if (/^\/library\/sections\/\d+\/all$/.test(path)) {
+                json(response, { MediaContainer: { size: 0, totalSize: { 1: 300, 2: 40, 3: 2 }[path.split('/')[3]] } });
+            } else if (path === '/photo/:/transcode' && posterStatus === 200) {
+                response.writeHead(200, { 'content-type': posterType });
+                response.end(Buffer.from('poster-bytes'));
+            } else {
+                response.writeHead(posterStatus === 200 ? 404 : posterStatus).end();
+            }
+        });
+        addItem('plex', 'media-server-widget', { clientType: 'plex', host: '127.0.0.1', port: String(fake.port), apiKey: encrypt('plex-key') });
+    });
+
+    after(() => fake.server.close());
+
+    it('lists who is watching in the shape the widget reads, without file paths or client addresses', async () => {
+        const snapshot = await read('media.sessions', 'plex');
+
+        assert.deepEqual(snapshot.sessions, [
+            {
+                Id: '7',
+                UserName: 'bob',
+                Client: 'Plex for LG',
+                DeviceName: 'TV',
+                PlayState: { IsPaused: false, PositionTicks: 6000000000, PlayMethod: 'DirectPlay' },
+                NowPlayingItem: {
+                    Id: '101', Name: 'Pilot', Type: 'Episode', RunTimeTicks: 12000000000, ProductionYear: 2024,
+                    SeriesName: 'Show', SeasonName: 'Season 2', IndexNumber: 1, ParentIndexNumber: 2, ImageUrl: poster
+                }
+            },
+            {
+                Id: '8',
+                UserName: 'ann',
+                Client: 'Plex for iOS',
+                DeviceName: 'Phone',
+                PlayState: { IsPaused: true, PositionTicks: 0, PlayMethod: 'Transcode' },
+                NowPlayingItem: {
+                    Id: '202', Name: 'Dune', Type: 'Movie', RunTimeTicks: 90000000000, ProductionYear: 2021,
+                    SeriesName: undefined, SeasonName: undefined, IndexNumber: undefined, ParentIndexNumber: undefined, ImageUrl: poster
+                }
+            },
+            {
+                Id: '9',
+                UserName: 'cat',
+                Client: 'Plexamp',
+                DeviceName: 'Speaker',
+                PlayState: { IsPaused: false, PositionTicks: 900000000, PlayMethod: 'DirectStream' },
+                NowPlayingItem: {
+                    Id: '303', Name: 'Song', Type: 'Audio', RunTimeTicks: 1800000000, ProductionYear: undefined,
+                    SeriesName: undefined, SeasonName: undefined, IndexNumber: 4, ParentIndexNumber: undefined, ImageUrl: poster
+                }
+            }
+        ]);
+        assert.doesNotMatch(JSON.stringify(snapshot), /203\.0\.113\.9|\.mkv|plex-key|avatar/);
+    });
+
+    it('adds up the libraries of each kind without downloading them', async () => {
+        const snapshot = await read('media.sessions', 'plex');
+        assert.deepEqual(snapshot.libraryStats, { tvShows: 42, movies: 300 });
+
+        const counts = fake.seen.filter(request => /^\/library\/sections\/\d/.test(request.url));
+        assert.deepEqual(counts.map(request => request.url.split('/')[3]).sort(), ['1', '2', '3']);
+        assert.ok(counts.every(request => request.url.includes('X-Plex-Container-Size=0')));
+    });
+
+    it('asks Plex for JSON and for thumbnails of its own artwork, with the token in a header', () => {
+        const posters = fake.seen.filter(request => request.url.startsWith('/photo/:/transcode'));
+        const thumbs = posters.map(request => new URLSearchParams(request.url.split('?')[1]).get('url')).sort();
+
+        // The episode's own picture wins over the show's, and a track falls back to its album
+        assert.deepEqual(thumbs, ['/library/metadata/101/thumb/1', '/library/metadata/202/thumb/5', '/library/metadata/300/thumb/2']);
+        assert.ok(posters.every(request => /width=80&height=80/.test(request.url)));
+        assert.equal(fake.seen.find(request => request.url === '/status/sessions')!.headers.accept, 'application/json');
+        assert.ok(fake.seen.every(request => !request.url.includes('plex-key')));
+    });
+
+    it('keeps the library sizes and the artwork between refreshes', async () => {
+        fake.seen.length = 0;
+        await read('media.sessions', 'plex');
+
+        assert.deepEqual(paths(), ['/status/sessions']);
+    });
+
+    it('lists nothing while the server is idle, then fetches artwork again', async () => {
+        idle = true;
+        assert.deepEqual((await read('media.sessions', 'plex')).sessions, []);
+
+        idle = false;
+        fake.seen.length = 0;
+        await read('media.sessions', 'plex');
+        assert.equal(paths().filter(path => path === '/photo/:/transcode').length, 3);
+    });
+
+    it('still lists the sessions when artwork cannot be had', async () => {
+        const withoutPosters = async () => {
+            idle = true;
+            await read('media.sessions', 'plex');
+            idle = false;
+            return (await read('media.sessions', 'plex')).sessions;
+        };
+
+        posterStatus = 500;
+        let sessions = await withoutPosters();
+        assert.deepEqual(sessions.map((session: any) => session.NowPlayingItem.Name), ['Pilot', 'Dune', 'Song']);
+        assert.ok(sessions.every((session: any) => session.NowPlayingItem.ImageUrl === undefined));
+
+        // Only pictures are passed on to the browser
+        posterStatus = 200;
+        posterType = 'text/html';
+        sessions = await withoutPosters();
+        assert.ok(sessions.every((session: any) => session.NowPlayingItem.ImageUrl === undefined));
+
+        posterType = 'image/jpeg';
+    });
+
+    it('never shares a poller with a Jellyfin widget at the same address', () => {
+        const same = { host: '127.0.0.1', port: '32400', apiKey: 'shared' };
+        addItem('twin-plex', 'media-server-widget', { ...same, clientType: 'plex' });
+        addItem('twin-jellyfin', 'media-server-widget', { ...same, clientType: 'jellyfin' });
+        addItem('twin-emby', 'media-server-widget', { ...same, clientType: 'emby' });
+
+        const key = (itemId: string) => registry.resolveTopic('media.sessions', GUEST, itemId).key;
+        assert.notEqual(key('twin-plex'), key('twin-jellyfin'));
+        assert.equal(key('twin-emby'), key('twin-jellyfin'));
+    });
+
+    it('reports a rejected or missing token', async () => {
+        addItem('plex-wrong', 'media-server-widget', { clientType: 'plex', host: '127.0.0.1', port: String(fake.port), apiKey: 'nope' });
+        await assert.rejects(read('media.sessions', 'plex-wrong'), { message: 'Plex rejected the saved credentials' });
+
+        addItem('plex-keyless', 'media-server-widget', { clientType: 'plex', host: '127.0.0.1', port: String(fake.port) });
+        await assert.rejects(read('media.sessions', 'plex-keyless'), { message: 'API key is required or could not be decrypted' });
     });
 });
 

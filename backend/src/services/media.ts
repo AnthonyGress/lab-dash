@@ -28,8 +28,6 @@ const requireApiKey = (connection: UpstreamConnection): string => {
     return connection.apiKey;
 };
 
-// ---------------------------------------------------------------- Jellyfin / Emby
-
 export type MediaServerSnapshot = {
     /** Sessions that are playing something, reduced to what the widget shows */
     sessions: Array<Record<string, unknown>>;
@@ -37,6 +35,8 @@ export type MediaServerSnapshot = {
 };
 
 const libraryCache = new Map<string, Cached<MediaServerSnapshot['libraryStats']>>();
+
+// ---------------------------------------------------------------- Jellyfin / Emby
 
 const jellyfin = async (connection: UpstreamConnection, path: string, signal: AbortSignal): Promise<any> => {
     const apiKey = requireApiKey(connection);
@@ -60,7 +60,7 @@ const countItems = async (connection: UpstreamConnection, type: string, signal: 
     return result?.TotalRecordCount ?? result?.Items?.length ?? 0;
 };
 
-export const readMediaServer = async (connection: UpstreamConnection, signal: AbortSignal): Promise<MediaServerSnapshot> => {
+export const readJellyfinServer = async (connection: UpstreamConnection, signal: AbortSignal): Promise<MediaServerSnapshot> => {
     const all: any[] = await jellyfin(connection, '/Sessions', signal) || [];
 
     const sessions = all.filter(session => session.NowPlayingItem).map(session => ({
@@ -92,6 +92,129 @@ export const readMediaServer = async (connection: UpstreamConnection, signal: Ab
         const [tvShows, movies] = await Promise.all([
             countItems(connection, 'Series', signal),
             countItems(connection, 'Movie', signal)
+        ]);
+        return { tvShows, movies };
+    }).catch(() => ({ tvShows: 0, movies: 0 }));
+
+    return { sessions, libraryStats };
+};
+
+// ---------------------------------------------------------------- Plex
+
+// The widget reads Jellyfin's session shape, so Plex's is translated into it
+const PLEX_ITEM_TYPES = new Map([['episode', 'Episode'], ['movie', 'Movie'], ['track', 'Audio'], ['clip', 'Video']]);
+// Plex counts time in milliseconds, Jellyfin in ticks of 100 nanoseconds
+const TICKS_PER_MS = 10_000;
+const POSTER_SIZE = 80;
+const POSTER_MAX_BYTES = 200_000;
+const POSTER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+/** Artwork of what is playing right now, per server: thumb path to data URI */
+const posterCache = new Map<string, Map<string, string>>();
+
+const plexRequest = (connection: UpstreamConnection, signal: AbortSignal) => ({
+    headers: { 'X-Plex-Token': requireApiKey(connection), 'User-Agent': 'Lab-Dash/1.0' },
+    timeout: TIMEOUT_MS,
+    httpsAgent: upstreamAgent,
+    signal
+});
+
+const plex = async (connection: UpstreamConnection, path: string, signal: AbortSignal): Promise<any> => {
+    const request = plexRequest(connection, signal);
+
+    return (await axios.get(`${connection.origin}${path}`, {
+        ...request,
+        // Plex answers in XML unless asked otherwise
+        headers: { ...request.headers, Accept: 'application/json' }
+    })).data?.MediaContainer;
+};
+
+/**
+ * Plex only hands out artwork to requests that carry the token, so the browser
+ * cannot load it the way it loads Jellyfin's: the token would have to be sent to
+ * everyone who can see the widget. A thumbnail is fetched here and passed on inline.
+ */
+const loadPlexPoster = async (connection: UpstreamConnection, thumb: string, signal: AbortSignal): Promise<string | undefined> => {
+    const response = await axios.get(`${connection.origin}/photo/:/transcode`, {
+        ...plexRequest(connection, signal),
+        params: { width: POSTER_SIZE, height: POSTER_SIZE, minSize: 1, upscale: 1, url: thumb },
+        responseType: 'arraybuffer',
+        maxContentLength: POSTER_MAX_BYTES
+    });
+
+    const type = String(response.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+    return POSTER_TYPES.includes(type) ? `data:${type};base64,${Buffer.from(response.data).toString('base64')}` : undefined;
+};
+
+const plexThumb = (item: any): string | undefined => (
+    [item.thumb, item.parentThumb, item.grandparentThumb].find(thumb => typeof thumb === 'string' && thumb)
+);
+
+const plexPlayMethod = (transcode: any): string => {
+    if (!transcode) return 'DirectPlay';
+    return transcode.videoDecision === 'transcode' || transcode.audioDecision === 'transcode' ? 'Transcode' : 'DirectStream';
+};
+
+const countPlexItems = async (connection: UpstreamConnection, sections: any[], type: string, signal: AbortSignal): Promise<number> => {
+    const totals = await Promise.all(sections.filter(section => section.type === type).map(async section => {
+        // A page of size 0 returns the total without transferring the library itself
+        const page = await plex(
+            connection,
+            `/library/sections/${encodeURIComponent(section.key)}/all?includeCollections=0&X-Plex-Container-Start=0&X-Plex-Container-Size=0`,
+            signal
+        );
+        return Number(page?.totalSize ?? page?.size) || 0;
+    }));
+
+    return totals.reduce((sum, total) => sum + total, 0);
+};
+
+export const readPlexServer = async (connection: UpstreamConnection, signal: AbortSignal): Promise<MediaServerSnapshot> => {
+    // Plex leaves the list out altogether when nothing is playing
+    const playing: any[] = (await plex(connection, '/status/sessions', signal))?.Metadata || [];
+    const cacheKey = `plex|${connection.origin}|${connection.apiKey}`;
+
+    const known = posterCache.get(cacheKey);
+    const posters = new Map<string, string>();
+    await Promise.all([...new Set(playing.map(plexThumb))].map(async thumb => {
+        if (!thumb) return;
+        // Artwork is a nicety too: the session is listed with an icon when it cannot be had
+        const poster = known?.get(thumb) ?? await loadPlexPoster(connection, thumb, signal).catch(() => undefined);
+        if (poster) posters.set(thumb, poster);
+    }));
+    // Only what is playing is kept, so the cache does not grow with the library
+    posterCache.set(cacheKey, posters);
+
+    const sessions = playing.map(item => ({
+        Id: String(item.sessionKey ?? item.Session?.id),
+        UserName: item.User?.title,
+        Client: item.Player?.product,
+        DeviceName: item.Player?.title,
+        PlayState: {
+            IsPaused: item.Player?.state === 'paused',
+            PositionTicks: (Number(item.viewOffset) || 0) * TICKS_PER_MS,
+            PlayMethod: plexPlayMethod(item.TranscodeSession)
+        },
+        NowPlayingItem: {
+            Id: item.ratingKey,
+            Name: item.title,
+            Type: PLEX_ITEM_TYPES.get(item.type) ?? item.type,
+            RunTimeTicks: (Number(item.duration) || 0) * TICKS_PER_MS,
+            ProductionYear: item.year,
+            // On a music track these two name the artist and the album
+            SeriesName: item.type === 'episode' ? item.grandparentTitle : undefined,
+            SeasonName: item.type === 'episode' ? item.parentTitle : undefined,
+            IndexNumber: item.index,
+            ParentIndexNumber: item.parentIndex,
+            ImageUrl: posters.get(plexThumb(item) ?? '')
+        }
+    }));
+
+    const libraryStats = await remember(libraryCache, cacheKey, LIBRARY_TTL_MS, async () => {
+        const sections: any[] = (await plex(connection, '/library/sections', signal))?.Directory || [];
+        const [tvShows, movies] = await Promise.all([
+            countPlexItems(connection, sections, 'show', signal),
+            countPlexItems(connection, sections, 'movie', signal)
         ]);
         return { tvShows, movies };
     }).catch(() => ({ tvShows: 0, movies: 0 }));

@@ -180,6 +180,49 @@ describe('MediaServerWidgetConfig', () => {
 
         await waitFor(() => expect(input('Display Name').value).toBe('Emby'));
     });
+
+    it('asks for a Plex token on the Plex port when Plex is picked', async () => {
+        renderInForm((form) => <MediaServerWidgetConfig formContext={form} />, {
+            defaultValues: { mediaServerType: 'jellyfin', mediaServerName: 'Jellyfin', msPort: '8096' }
+        });
+
+        fireEvent.click(radio('Plex'));
+
+        await waitFor(() => expect(input('Display Name').value).toBe('Plex'));
+        expect(radio('Plex').checked).toBe(true);
+        expect(input(/^Port/).value).toBe('32400');
+        expect(input(/^Plex Token/).type).toBe('password');
+        expect(input(/^Host/).placeholder).toBe('192.168.1.100 or plex.example.com');
+        expect(screen.getByText(/^Your X-Plex-Token/)).toBeTruthy();
+        expect(screen.queryByText('Generate in Jellyfin: Dashboard > API Keys')).toBeNull();
+
+        // Leaving Plex goes back to the port the other servers use
+        fireEvent.click(radio('Emby'));
+
+        await waitFor(() => expect(input(/^Port/).value).toBe('8096'));
+        expect(input(/^API Key/)).toBeTruthy();
+    });
+
+    it('keeps a port that was typed in when another server is picked', async () => {
+        renderInForm((form) => <MediaServerWidgetConfig formContext={form} />, {
+            defaultValues: { mediaServerType: 'jellyfin', mediaServerName: 'Jellyfin', msPort: '9000' }
+        });
+
+        fireEvent.click(radio('Plex'));
+
+        await waitFor(() => expect(input('Display Name').value).toBe('Plex'));
+        expect(input(/^Port/).value).toBe('9000');
+    });
+
+    it('opens an existing Plex widget with its token masked', async () => {
+        renderInForm((form) => <MediaServerWidgetConfig formContext={form} />, {
+            defaultValues: { mediaServerType: 'plex', mediaServerName: 'Movies', msPort: '32400', msApiKey: MASKED }
+        });
+
+        expect(radio('Plex').checked).toBe(true);
+        expect(input(/^Plex Token/).value).toBe(MASKED);
+        expect(input('Display Name').value).toBe('Movies');
+    });
 });
 
 describe('NotesWidgetConfig', () => {

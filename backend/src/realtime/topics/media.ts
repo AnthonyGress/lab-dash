@@ -2,8 +2,9 @@ import {
     createMediaRequest,
     MediaServerSnapshot,
     moderateMediaRequest,
+    readJellyfinServer,
     readMediaRequests,
-    readMediaServer,
+    readPlexServer,
     readTvDetails,
     searchMedia
 } from '../../services/media';
@@ -16,16 +17,32 @@ const REQUEST_MANAGER_TYPES = ['media-request-manager-widget'];
 
 type Target = { name: string; connection: UpstreamConnection; key: string };
 
-const resolveMediaServer = (principal: Principal, itemId: string | undefined): Target => {
+type MediaServer = {
+    name: string;
+    defaultPort: string;
+    read: (connection: UpstreamConnection, signal: AbortSignal) => Promise<MediaServerSnapshot>;
+};
+
+const MEDIA_SERVERS = new Map<string, MediaServer>([
+    // Jellyfin and Emby use the same API
+    ['jellyfin', { name: 'Jellyfin', defaultPort: '8096', read: readJellyfinServer }],
+    ['emby', { name: 'Emby', defaultPort: '8096', read: readJellyfinServer }],
+    ['plex', { name: 'Plex', defaultPort: '32400', read: readPlexServer }]
+]);
+
+const resolveMediaServer = (principal: Principal, itemId: string | undefined): Target & Pick<MediaServer, 'read'> => {
     const item = resolveItem(principal, itemId, MEDIA_SERVER_TYPES);
     const clientType = String(item.config?.clientType || 'jellyfin');
-    // Jellyfin and Emby use the same API
-    if (clientType !== 'jellyfin' && clientType !== 'emby') {
+    const server = MEDIA_SERVERS.get(clientType);
+    if (!server) {
         throw new RealtimeError('BAD_REQUEST', `${clientType} is not yet supported`);
     }
 
-    const connection = readConnection(item, '8096');
-    return { name: clientType === 'emby' ? 'Emby' : 'Jellyfin', connection, key: `media.sessions:${sourceId(connection)}` };
+    const connection = readConnection(item, server.defaultPort);
+    // The same address read as Plex and as Jellyfin must not end up sharing one poller
+    const key = `media.sessions:${sourceId(server.read === readPlexServer, connection)}`;
+
+    return { name: server.name, connection, key, read: server.read };
 };
 
 const resolveRequestManager = (principal: Principal, itemId: string | undefined, mode: 'read' | 'write'): Target => {
@@ -60,9 +77,9 @@ const requestManagerMethod = <T>(
 };
 
 export const registerMediaTopics = (registry: Registry): void => {
-    // What is playing on a Jellyfin or Emby server, and how large its libraries are
+    // What is playing on a Jellyfin, Emby or Plex server, and how large its libraries are
     registry.topic('media.sessions', (principal, itemId) => {
-        const { name, connection, key } = resolveMediaServer(principal, itemId);
+        const { name, connection, key, read } = resolveMediaServer(principal, itemId);
 
         return {
             key,
@@ -70,7 +87,7 @@ export const registerMediaTopics = (registry: Registry): void => {
             intervalMs: data => ((data as MediaServerSnapshot | undefined)?.sessions.length ? 15_000 : 60_000),
             read: async signal => {
                 try {
-                    return await readMediaServer(connection, signal);
+                    return await read(connection, signal);
                 } catch (error) {
                     throw describeUpstreamError(name, error);
                 }
