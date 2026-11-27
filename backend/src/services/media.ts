@@ -38,10 +38,20 @@ const libraryCache = new Map<string, Cached<MediaServerSnapshot['libraryStats']>
 
 // ---------------------------------------------------------------- Jellyfin / Emby
 
-const jellyfin = async (connection: UpstreamConnection, path: string, signal: AbortSignal): Promise<any> => {
+export const MEDIA_SERVER_WIDGET_TYPE = 'media-server-widget';
+export const JELLYFIN_DEFAULT_PORT = '8096';
+
+const jellyfinRequest = async (
+    connection: UpstreamConnection,
+    method: 'get' | 'post',
+    path: string,
+    options: { data?: unknown; signal?: AbortSignal } = {}
+): Promise<any> => {
     const apiKey = requireApiKey(connection);
 
-    return (await axios.get(`${connection.origin}${path}`, {
+    return (await axios.request({
+        url: `${connection.origin}${path}`,
+        method,
         headers: {
             Authorization: `MediaBrowser Token="${apiKey}"`,
             'X-MediaBrowser-Token': apiKey,
@@ -50,9 +60,13 @@ const jellyfin = async (connection: UpstreamConnection, path: string, signal: Ab
         },
         timeout: TIMEOUT_MS,
         httpsAgent: upstreamAgent,
-        signal
+        ...options
     })).data;
 };
+
+const jellyfin = (connection: UpstreamConnection, path: string, signal?: AbortSignal) => (
+    jellyfinRequest(connection, 'get', path, { signal })
+);
 
 const countItems = async (connection: UpstreamConnection, type: string, signal: AbortSignal): Promise<number> => {
     // Limit=0 returns the total without transferring the library itself
@@ -97,6 +111,62 @@ export const readJellyfinServer = async (connection: UpstreamConnection, signal:
     }).catch(() => ({ tvShows: 0, movies: 0 }));
 
     return { sessions, libraryStats };
+};
+
+// Jellyfin and Emby have no "disable for a while": Lab Dash switches the account
+// off and on again itself, see services/media-access.ts
+
+/** Who is behind a session, and everything else they are playing right now. */
+export const findJellyfinSessionUser = async (
+    connection: UpstreamConnection,
+    sessionId: string
+): Promise<{ userId: string; userName: string; sessionIds: string[] }> => {
+    const all: Array<{ Id: string; UserId?: string; UserName?: string }> = await jellyfin(connection, '/Sessions') || [];
+    const session = all.find(candidate => candidate.Id === sessionId);
+    if (!session?.UserId) {
+        throw new RealtimeError('NOT_FOUND', 'That session has ended');
+    }
+
+    return {
+        userId: session.UserId,
+        userName: session.UserName || 'This user',
+        sessionIds: all.filter(candidate => candidate.UserId === session.UserId).map(candidate => candidate.Id)
+    };
+};
+
+/** What a user may do on the server, including whether the account is an administrator or disabled. */
+export const readJellyfinUserPolicy = async (
+    connection: UpstreamConnection,
+    userId: string
+): Promise<Record<string, unknown>> => {
+    const user = await jellyfinRequest(connection, 'get', `/Users/${encodeURIComponent(userId)}`);
+    if (!user?.Policy || typeof user.Policy !== 'object') {
+        throw new RealtimeError('UNAVAILABLE', 'The server did not return the settings of that user');
+    }
+    return user.Policy;
+};
+
+/**
+ * Switches an account off or on. A disabled user is signed out of every device
+ * and cannot sign in. The server only accepts the policy as a whole, so the
+ * current one is sent back with the one flag changed.
+ */
+export const setJellyfinUserDisabled = async (
+    connection: UpstreamConnection,
+    userId: string,
+    disabled: boolean,
+    policy?: Record<string, unknown>
+): Promise<void> => {
+    const current = policy ?? await readJellyfinUserPolicy(connection, userId);
+
+    await jellyfinRequest(connection, 'post', `/Users/${encodeURIComponent(userId)}/Policy`, {
+        data: { ...current, IsDisabled: disabled }
+    });
+};
+
+/** Asks the client to stop playing. Clients are free to ignore it. */
+export const stopJellyfinSession = async (connection: UpstreamConnection, sessionId: string): Promise<void> => {
+    await jellyfinRequest(connection, 'post', `/Sessions/${encodeURIComponent(sessionId)}/Playing/Stop`);
 };
 
 // ---------------------------------------------------------------- Plex

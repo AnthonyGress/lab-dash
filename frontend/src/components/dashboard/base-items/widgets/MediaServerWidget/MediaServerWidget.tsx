@@ -1,10 +1,14 @@
-import { ArrowDownward, Movie, MusicNote, Pause, Person, PlayArrow, Schedule, Tv } from '@mui/icons-material';
-import { Box, CardContent, CircularProgress, Typography, useMediaQuery } from '@mui/material';
-import React from 'react';
+import { ArrowDownward, MoreVert, Movie, MusicNote, Pause, Person, PlayArrow, Schedule, Tv } from '@mui/icons-material';
+import { Box, Button, CardContent, CircularProgress, IconButton, Menu, MenuItem, Typography, useMediaQuery } from '@mui/material';
+import React, { useState } from 'react';
 
 import { BACKEND_URL } from '../../../../../constants/constants';
+import { useAppContext } from '../../../../../context/useAppContext';
 import { useLiveData } from '../../../../../hooks/useLiveData';
+import { realtime } from '../../../../../realtime/socket';
 import { theme } from '../../../../../theme/theme';
+import { PopupManager } from '../../../../modals/PopupManager';
+import { ToastManager } from '../../../../toast/ToastManager';
 import { WidgetContainer } from '../WidgetContainer';
 
 interface JellyfinSession {
@@ -38,6 +42,26 @@ interface JellyfinSession {
     };
 }
 
+/** Someone whose account is switched off for now. The server counts the time down. */
+interface DisabledUser {
+    id: string;
+    userName: string;
+    remainingSeconds: number;
+    /** Why giving access back failed, when the time was up and it could not be done */
+    error?: string;
+}
+
+type DisableDuration = { label: string; seconds: number };
+
+const HOUR = 60 * 60;
+const DISABLE_DURATIONS: DisableDuration[] = [
+    { label: '1 hour', seconds: HOUR },
+    { label: '6 hours', seconds: 6 * HOUR },
+    { label: '12 hours', seconds: 12 * HOUR },
+    { label: '1 day', seconds: 24 * HOUR },
+    { label: '1 week', seconds: 7 * 24 * HOUR }
+];
+
 interface MediaServerWidgetProps {
     config?: {
         clientType?: 'jellyfin' | 'plex' | 'emby';
@@ -66,6 +90,18 @@ const formatDuration = (ticks: number): string => {
     if (hours > 0) {
         return `${hours}h ${minutes}m`;
     }
+    return `${minutes}m`;
+};
+
+// How long a disabled user still has to wait, to the minute
+const formatRemaining = (seconds: number): string => {
+    const minutes = Math.floor(seconds / 60);
+    const days = Math.floor(minutes / (24 * 60));
+    const hours = Math.floor(minutes / 60) % 24;
+
+    if (minutes < 1) return '<1m';
+    if (days > 0) return `${days}d ${hours}h`;
+    if (hours > 0) return `${hours}h ${minutes % 60}m`;
     return `${minutes}m`;
 };
 
@@ -135,10 +171,13 @@ interface SessionItemProps {
     session: JellyfinSession;
     clientType: string;
     config: any;
+    /** Left out when the viewer may not disable users, or the server cannot do it */
+    onDisable?: (session: JellyfinSession, duration: DisableDuration) => void;
 }
 
-const SessionItem: React.FC<SessionItemProps> = ({ session, clientType, config }) => {
+const SessionItem: React.FC<SessionItemProps> = ({ session, clientType, config, onDisable }) => {
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+    const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
     const displayTitle = getDisplayTitle(session.NowPlayingItem);
     const subtitle = session.NowPlayingItem?.Type === 'Episode' ? session.NowPlayingItem.Name : '';
 
@@ -237,6 +276,43 @@ const SessionItem: React.FC<SessionItemProps> = ({ session, clientType, config }
                                 {session.PlayState?.IsPaused ? 'Paused' : 'Playing'}
                             </Typography>
                             {getStatusIcon(session)}
+                            {onDisable && (
+                                <>
+                                    <IconButton
+                                        size='small'
+                                        aria-label={`Actions for ${session.UserName}`}
+                                        onClick={event => setMenuAnchor(event.currentTarget)}
+                                        sx={{
+                                            p: 0.25,
+                                            color: 'white',
+                                            '&:hover': { backgroundColor: 'rgba(255,255,255,0.1)' }
+                                        }}
+                                    >
+                                        <MoreVert fontSize='small' />
+                                    </IconButton>
+                                    <Menu
+                                        anchorEl={menuAnchor}
+                                        open={Boolean(menuAnchor)}
+                                        onClose={() => setMenuAnchor(null)}
+                                    >
+                                        <MenuItem disabled sx={{ fontSize: '0.8rem', py: 0.5 }}>
+                                            Disable {session.UserName} for
+                                        </MenuItem>
+                                        {DISABLE_DURATIONS.map(duration => (
+                                            <MenuItem
+                                                key={duration.seconds}
+                                                onClick={() => {
+                                                    setMenuAnchor(null);
+                                                    onDisable(session, duration);
+                                                }}
+                                                sx={{ fontSize: '0.9rem', py: 1 }}
+                                            >
+                                                {duration.label}
+                                            </MenuItem>
+                                        ))}
+                                    </Menu>
+                                </>
+                            )}
                         </Box>
                     </Box>
 
@@ -313,6 +389,13 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
     }>('media.sessions', id, isConfigured);
     const sessions = data?.sessions ?? [];
     const error = data ? null : liveError ?? null;
+
+    // Jellyfin and Emby can switch an account off; Plex has no such thing on the server
+    const { isAdmin } = useAppContext();
+    const canManageUsers = isAdmin && config?.clientType !== 'plex';
+    const { data: disabledData } = useLiveData<{ users: DisabledUser[] }>('media.disabled', id, isConfigured && canManageUsers);
+    const disabledUsers = disabledData?.users ?? [];
+    const [restoringId, setRestoringId] = useState<string | null>(null);
     const libraryStats = {
         tvShows: data?.libraryStats.tvShows ?? 0,
         movies: data?.libraryStats.movies ?? 0,
@@ -322,6 +405,34 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
     const clientName = config?.displayName || (config?.clientType === 'plex' ? 'Plex' : config?.clientType === 'emby' ? 'Emby' : 'Jellyfin');
     // The icon set has no plain plex.svg; the white one is made for dark backgrounds
     const clientIcon = config?.clientType === 'plex' ? 'plex-white.svg' : config?.clientType === 'emby' ? 'emby.svg' : 'jellyfin.svg';
+
+    const handleDisable = (session: JellyfinSession, duration: DisableDuration) => {
+        PopupManager.confirmation({
+            title: `Disable ${session.UserName} for ${duration.label}?`,
+            text: `${session.UserName} is signed out of ${clientName} on every device and cannot sign in until the time is up or you restore access. They have to sign in again afterwards.`,
+            confirmText: 'Disable',
+            confirmAction: async () => {
+                try {
+                    // The server pushes the new list of sessions and of disabled users when it is done
+                    await realtime.call('media.disableUser', id, { sessionId: session.Id, seconds: duration.seconds });
+                } catch (actionError) {
+                    ToastManager.error((actionError as Error).message || 'Request failed');
+                }
+            }
+        });
+    };
+
+    // Gives access back now, whatever time is left
+    const handleRestore = async (user: DisabledUser) => {
+        setRestoringId(user.id);
+        try {
+            await realtime.call('media.enableUser', id, { id: user.id });
+        } catch (actionError) {
+            ToastManager.error((actionError as Error).message || 'Request failed');
+        } finally {
+            setRestoringId(null);
+        }
+    };
 
     // Create base URL for media server web UI
     const getBaseUrl = () => {
@@ -511,6 +622,7 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
                                                 session={session}
                                                 clientType={config?.clientType || 'jellyfin'}
                                                 config={config}
+                                                onDisable={canManageUsers && !editMode ? handleDisable : undefined}
                                             />
                                         ))
                                     ) : (
@@ -596,6 +708,43 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
                                     )}
                                 </Box>
                             </Box>
+
+                            {disabledUsers.length > 0 && (
+                                <Box sx={{ mb: 1, width: '100%' }}>
+                                    <Typography variant='caption' sx={{ px: 1, color: 'white' }}>
+                                        Disabled ({disabledUsers.length})
+                                    </Typography>
+                                    {/* Room for three before it scrolls, so the sessions keep theirs */}
+                                    <Box sx={{ mt: 0.5, maxHeight: '87px', overflowY: 'auto' }}>
+                                        {disabledUsers.map(user => (
+                                            <Box key={user.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1, minHeight: '29px' }}>
+                                                <Person sx={{ color: 'white', fontSize: '1rem', flexShrink: 0 }} />
+                                                <Typography variant='caption' noWrap sx={{ flex: 1, minWidth: 0, fontSize: '0.75rem', color: 'white' }}>
+                                                    {user.userName}
+                                                </Typography>
+                                                <Typography
+                                                    variant='caption'
+                                                    noWrap
+                                                    title={user.error}
+                                                    sx={{ flexShrink: 0, fontSize: '0.75rem', color: user.error ? theme.palette.error.light : 'rgba(255,255,255,0.7)' }}
+                                                >
+                                                    {user.error ? 'Restore failed' : `${formatRemaining(user.remainingSeconds)} left`}
+                                                </Typography>
+                                                {!editMode && (
+                                                    <Button
+                                                        variant='text'
+                                                        onClick={() => handleRestore(user)}
+                                                        disabled={restoringId === user.id}
+                                                        sx={{ flexShrink: 0, height: 25, minWidth: '64px', fontSize: '0.7rem', color: 'white' }}
+                                                    >
+                                                        {restoringId === user.id ? <CircularProgress size={14} sx={{ color: 'white' }} /> : 'Restore'}
+                                                    </Button>
+                                                )}
+                                            </Box>
+                                        ))}
+                                    </Box>
+                                </Box>
+                            )}
 
                             <Box sx={{ mt: 'auto', pt: 1, borderTop: '1px solid rgba(255,255,255,0.1)', width: '100%' }}>
                                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', width: '100%' }}>
