@@ -8,6 +8,10 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # The Node LTS the image runs on, and Node 22 for the 32-bit ARM image
+        node-version: [26, 22]
     steps:
       - name: Checkout git repo
         uses: actions/checkout@v4
@@ -15,7 +19,7 @@ jobs:
       - name: Install Node and NPM
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node-version }}
 
       - name: Install dependencies
         run: |
@@ -40,5 +44,6 @@ jobs:
           npm run build
 
       - name: Build - Docker
+        if: matrix.node-version == 26
         run: |
           npm run docker:build

@@ -1,5 +1,18 @@
+# syntax=docker/dockerfile:1
+
+# Node version per architecture. Lab Dash runs on the current Node LTS, except on
+# 32-bit ARM (linux/arm/v7): Node 22 is the last release line with 32-bit builds.
+ARG NODE_VERSION=26
+ARG NODE_VERSION_32BIT=22
+
+FROM node:${NODE_VERSION}-slim AS node-amd64
+FROM node:${NODE_VERSION}-slim AS node-arm64
+FROM node:${NODE_VERSION_32BIT}-slim AS node-arm
+# TARGETARCH is set by BuildKit to the architecture being built: amd64, arm64 or arm
+FROM node-${TARGETARCH} AS node-base
+
 # Build (Backend)
-FROM node:22-slim AS backend-build
+FROM node-base AS backend-build
 
 WORKDIR /usr/src/app
 COPY ./backend ./
@@ -19,7 +32,7 @@ RUN npm install --omit-optional
 RUN npm run build
 
 # Build (Frontend)
-FROM node:22-slim AS frontend-build
+FROM node-base AS frontend-build
 WORKDIR /usr/src/app
 # Copy root package.json for version access
 COPY ./package.json ../package.json
@@ -29,7 +42,7 @@ ENV NODE_ENV=production
 RUN npm run build
 
 # Deploy (Backend)
-FROM node:22-slim AS backend-deploy
+FROM node-base AS backend-deploy
 
 WORKDIR /app
 ENV NODE_ENV=production
