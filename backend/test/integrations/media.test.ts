@@ -3,12 +3,15 @@
 import '../helpers/fixture-config';
 
 import assert from 'node:assert/strict';
-import { after, before, describe, it } from 'node:test';
+import fs from 'node:fs';
+import { dirname, join } from 'node:path';
+import { after, before, beforeEach, describe, it } from 'node:test';
 
 import { createRegistry } from '../../src/realtime';
 import { Principal } from '../../src/realtime/access';
 import { PollerHub } from '../../src/realtime/hub';
-import { updateConfig } from '../../src/services/config-store';
+import { getConfigFile, updateConfig } from '../../src/services/config-store';
+import { restoreExpired } from '../../src/services/media-access';
 import { encrypt } from '../../src/utils/crypto';
 import { Fake, json, startFake } from '../helpers/fake-upstream';
 
@@ -397,5 +400,290 @@ describe('Jellyseerr', () => {
 
         addItem('seerr-wrong', 'media-request-manager-widget', { host: '127.0.0.1', port: String(fake.port), apiKey: 'nope' });
         await assert.rejects(read('media.requests', 'seerr-wrong'), { message: 'Jellyseerr rejected the saved credentials' });
+    });
+});
+
+describe('Disabling a Jellyfin or Emby user for a while', () => {
+    let fake: Fake;
+    let users: Record<string, { Name: string; Policy: Record<string, unknown> }>;
+    let acceptedKey: string;
+    let policyStatus: number;
+
+    const HOUR = 60 * 60;
+    const storeFile = join(dirname(getConfigFile()), 'media-disabled-users.json');
+    const policy = (overrides: Record<string, unknown> = {}) => ({
+        IsAdministrator: false, IsDisabled: false, EnableAllFolders: false, EnabledFolders: ['kids'],
+        AuthenticationProviderId: 'Default', PasswordResetProviderId: 'Default', ...overrides
+    });
+    const requests = () => fake.seen.map(request => `${request.method} ${request.url}`);
+    type Entry = { id: string; userName: string; remainingSeconds: number; error?: string };
+    const disabled = async (itemId = 'jf-access'): Promise<Entry[]> => (
+        (await registry.resolveTopic('media.disabled', ADMIN, itemId).read(signal) as { users: Entry[] }).users
+    );
+    const later = (seconds: number): number => Date.now() + seconds * 1000;
+    const addWidget = (apiKey = 'jf-key'): void => addItem('jf-access', 'media-server-widget', {
+        clientType: 'jellyfin', host: '127.0.0.1', port: String(fake.port), apiKey: encrypt(apiKey)
+    });
+
+    before(async () => {
+        fake = await startFake((request, response) => {
+            if (request.headers['x-mediabrowser-token'] !== acceptedKey) {
+                response.writeHead(401).end();
+                return;
+            }
+
+            const userId = /^\/Users\/([^/]+)/.exec(request.url)?.[1] ?? '';
+            if (request.method === 'GET' && request.url === '/Sessions') {
+                json(response, [
+                    { Id: 's-bob-tv', UserId: 'u-bob', UserName: 'bob', NowPlayingItem: { Id: 'ep1', Name: 'Pilot' } },
+                    { Id: 's-bob-phone', UserId: 'u-bob', UserName: 'bob' },
+                    { Id: 's-ann', UserId: 'u-ann', UserName: 'ann' },
+                    { Id: 's-carl', UserId: 'u-carl', UserName: 'carl' },
+                    // A device that is connected but not signed in
+                    { Id: 's-nobody' }
+                ]);
+            } else if (request.method === 'GET' && request.url === `/Users/${userId}`) {
+                if (users[userId]) json(response, { Id: userId, ...users[userId] });
+                else response.writeHead(404).end();
+            } else if (request.method === 'POST' && request.url === `/Users/${userId}/Policy`) {
+                if (!users[userId]) {
+                    response.writeHead(404).end();
+                } else if (policyStatus !== 204) {
+                    response.writeHead(policyStatus).end();
+                } else {
+                    users[userId].Policy = JSON.parse(request.body);
+                    response.writeHead(204).end();
+                }
+            } else if (request.method === 'POST' && /^\/Sessions\/[^/]+\/Playing\/Stop$/.test(request.url)) {
+                response.writeHead(204).end();
+            } else {
+                response.writeHead(404).end();
+            }
+        });
+    });
+
+    after(() => fake.server.close());
+
+    beforeEach(() => {
+        users = {
+            'u-bob': { Name: 'bob', Policy: policy() },
+            'u-ann': { Name: 'ann', Policy: policy({ IsAdministrator: true }) },
+            'u-carl': { Name: 'carl', Policy: policy({ IsDisabled: true }) }
+        };
+        acceptedKey = 'jf-key';
+        policyStatus = 204;
+        fs.rmSync(storeFile, { force: true });
+        addWidget();
+        fake.seen.length = 0;
+    });
+
+    it('is for administrators only, as is the list of who is disabled', async () => {
+        const user: Principal = { username: 'bob', role: 'user' };
+
+        await assert.rejects(callAs(GUEST, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR }), /Admin access required/);
+        await assert.rejects(callAs(user, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR }), /Admin access required/);
+        await assert.rejects(callAs(GUEST, 'media.enableUser', 'jf-access', { id: 'x' }), /Admin access required/);
+        assert.throws(() => registry.resolveTopic('media.disabled', GUEST, 'jf-access'), /Admin access required/);
+        assert.throws(() => registry.resolveTopic('media.disabled', user, 'jf-access'), /Admin access required/);
+        assert.equal(fake.seen.length, 0);
+    });
+
+    it('validates what it is asked', async () => {
+        const disable = (params: unknown) => callAs(ADMIN, 'media.disableUser', 'jf-access', params);
+
+        await assert.rejects(disable({ seconds: HOUR }), /sessionId is required/);
+        await assert.rejects(disable({ sessionId: 'x'.repeat(201), seconds: HOUR }), /sessionId is required/);
+        for (const seconds of [undefined, 59, 90.5, '3600', 7 * 24 * HOUR + 1]) {
+            await assert.rejects(disable({ sessionId: 's-bob-tv', seconds }), /seconds must be a whole number between a minute and a week/);
+        }
+        await assert.rejects(callAs(ADMIN, 'media.enableUser', 'jf-access', {}), /id is required/);
+        assert.equal(fake.seen.length, 0);
+    });
+
+    it('is not offered for Plex', async () => {
+        addItem('plex-access', 'media-server-widget', { clientType: 'plex', host: '127.0.0.1', port: String(fake.port), apiKey: encrypt('jf-key') });
+
+        await assert.rejects(callAs(ADMIN, 'media.disableUser', 'plex-access', { sessionId: 's-bob-tv', seconds: HOUR }), /Disabling users is not supported for Plex/);
+        assert.throws(() => registry.resolveTopic('media.disabled', ADMIN, 'plex-access'), /Disabling users is not supported for Plex/);
+        assert.equal(fake.seen.length, 0);
+    });
+
+    it('leaves administrators, users who are already disabled and ended sessions alone', async () => {
+        const disable = (sessionId: string) => callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId, seconds: HOUR });
+
+        await assert.rejects(disable('s-ann'), { message: 'Administrators cannot be disabled' });
+        // Disabled on the server itself: giving access back later is not ours to do
+        await assert.rejects(disable('s-carl'), { message: 'carl is already disabled on Jellyfin' });
+        await assert.rejects(disable('s-gone'), { message: 'That session has ended' });
+        await assert.rejects(disable('s-nobody'), { message: 'That session has ended' });
+
+        assert.ok(fake.seen.every(request => request.method === 'GET'));
+        assert.deepEqual(await disabled(), []);
+    });
+
+    it('stops what the user is playing, switches the account off and remembers until when', async () => {
+        assert.deepEqual(await callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: 6 * HOUR }), { success: true });
+
+        assert.deepEqual(requests().slice(0, 2), ['GET /Sessions', 'GET /Users/u-bob']);
+        // Every session of the user is told to stop first: once disabled, the server no longer reaches them
+        assert.deepEqual(requests().slice(2, 4).sort(), ['POST /Sessions/s-bob-phone/Playing/Stop', 'POST /Sessions/s-bob-tv/Playing/Stop']);
+        assert.deepEqual(requests().slice(4), ['POST /Users/u-bob/Policy']);
+        // The server takes the policy as a whole, so everything else has to come back unchanged
+        assert.deepEqual(users['u-bob'].Policy, policy({ IsDisabled: true }));
+
+        const [entry, ...others] = await disabled();
+        assert.deepEqual(others, []);
+        assert.deepEqual(Object.keys(entry), ['id', 'userName', 'remainingSeconds', 'error']);
+        assert.equal(entry.userName, 'bob');
+        assert.ok(entry.remainingSeconds > 6 * HOUR - 10 && entry.remainingSeconds <= 6 * HOUR);
+        assert.equal(entry.error, undefined);
+    });
+
+    it('keeps the list on disk, with the API key encrypted', async () => {
+        await callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR });
+
+        const saved = fs.readFileSync(storeFile, 'utf-8');
+        assert.ok(!saved.includes('jf-key'));
+        const [record] = JSON.parse(saved);
+        assert.equal(record.userId, 'u-bob');
+        assert.equal(record.itemId, 'jf-access');
+        assert.equal(record.origin, `http://127.0.0.1:${fake.port}`);
+        assert.match(record.apiKey, /^ENC:/);
+        assert.ok(Math.abs(record.until - later(HOUR)) < 10_000);
+    });
+
+    it('looks at the list more often while someone is on it', () => {
+        const interval = registry.resolveTopic('media.disabled', ADMIN, 'jf-access').intervalMs as (data: unknown) => number;
+        assert.equal(interval({ users: [{}] }), 30_000);
+        assert.equal(interval({ users: [] }), 300_000);
+        assert.equal(interval(undefined), 300_000);
+    });
+
+    it('shows one list for every widget on the same server', async () => {
+        addItem('jf-twin', 'media-server-widget', { clientType: 'emby', host: '127.0.0.1', port: String(fake.port), apiKey: encrypt('jf-key') });
+        await callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR });
+
+        assert.equal(
+            registry.resolveTopic('media.disabled', ADMIN, 'jf-twin').key,
+            registry.resolveTopic('media.disabled', ADMIN, 'jf-access').key
+        );
+        assert.deepEqual((await disabled('jf-twin')).map(entry => entry.userName), ['bob']);
+    });
+
+    it('forgets the user again when the server refuses to disable them', async t => {
+        t.mock.method(console, 'error', () => undefined);
+        policyStatus = 500;
+
+        await assert.rejects(callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR }), { message: 'Jellyfin request failed' });
+
+        assert.equal(users['u-bob'].Policy.IsDisabled, false);
+        assert.deepEqual(await disabled(), []);
+    });
+
+    it('gives access back at any moment, long before the time is up', async () => {
+        await callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: 24 * HOUR });
+        const [{ id }] = await disabled();
+        fake.seen.length = 0;
+
+        assert.deepEqual(await callAs(ADMIN, 'media.enableUser', 'jf-access', { id }), { success: true });
+
+        assert.deepEqual(requests(), ['GET /Users/u-bob', 'POST /Users/u-bob/Policy']);
+        assert.deepEqual(users['u-bob'].Policy, policy());
+        assert.deepEqual(await disabled(), []);
+
+        // Nothing is left for the clock to do, and a second click says so
+        fake.seen.length = 0;
+        await restoreExpired(later(48 * HOUR));
+        assert.equal(fake.seen.length, 0);
+        await assert.rejects(callAs(ADMIN, 'media.enableUser', 'jf-access', { id }), { message: 'That user is no longer disabled' });
+    });
+
+    it('only restores users of the server the widget belongs to', async () => {
+        addItem('jf-elsewhere', 'media-server-widget', { clientType: 'jellyfin', host: '127.0.0.1', port: '1', apiKey: encrypt('jf-key') });
+        await callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR });
+        const [{ id }] = await disabled();
+
+        await assert.rejects(callAs(ADMIN, 'media.enableUser', 'jf-elsewhere', { id }), { message: 'That user is no longer disabled' });
+        assert.deepEqual(await disabled('jf-elsewhere'), []);
+        assert.equal(users['u-bob'].Policy.IsDisabled, true);
+    });
+
+    it('gives access back by itself when the time is up, and not before', async () => {
+        await callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR });
+        fake.seen.length = 0;
+
+        await restoreExpired(later(HOUR - 60));
+        assert.equal(fake.seen.length, 0);
+        assert.equal(users['u-bob'].Policy.IsDisabled, true);
+
+        await restoreExpired(later(HOUR + 1));
+        assert.deepEqual(users['u-bob'].Policy, policy());
+        assert.deepEqual(await disabled(), []);
+    });
+
+    it('keeps trying while the server cannot be asked, and says why in the meantime', async t => {
+        const logged = t.mock.method(console, 'error', () => undefined);
+        await callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR });
+
+        policyStatus = 500;
+        await restoreExpired(later(2 * HOUR));
+        await restoreExpired(later(2 * HOUR));
+        assert.equal(users['u-bob'].Policy.IsDisabled, true);
+        assert.deepEqual((await disabled()).map(entry => [entry.userName, entry.error]), [['bob', 'Jellyfin request failed']]);
+        // Reported once, not on every attempt
+        assert.equal(logged.mock.calls.filter(call => String(call.arguments[0]).startsWith('Could not give bob access')).length, 1);
+
+        policyStatus = 204;
+        await restoreExpired(later(2 * HOUR));
+        assert.equal(users['u-bob'].Policy.IsDisabled, false);
+        assert.deepEqual(await disabled(), []);
+    });
+
+    it('can still be restored by hand when giving access back by itself has failed', async t => {
+        t.mock.method(console, 'error', () => undefined);
+        await callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR });
+        policyStatus = 500;
+        await restoreExpired(later(2 * HOUR));
+        const [{ id, error }] = await disabled();
+        assert.equal(error, 'Jellyfin request failed');
+
+        policyStatus = 204;
+        await callAs(ADMIN, 'media.enableUser', 'jf-access', { id });
+
+        assert.equal(users['u-bob'].Policy.IsDisabled, false);
+        assert.deepEqual(await disabled(), []);
+    });
+
+    it('uses the key saved in the widget since, when it was changed', async () => {
+        await callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR });
+        acceptedKey = 'jf-new-key';
+        addWidget('jf-new-key');
+
+        await restoreExpired(later(2 * HOUR));
+
+        assert.equal(users['u-bob'].Policy.IsDisabled, false);
+    });
+
+    it('still gives access back after the widget was deleted', async () => {
+        await callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR });
+        updateConfig(draft => {
+            draft.layout.desktop = draft.layout.desktop.filter(item => item.id !== 'jf-access');
+        });
+        fake.seen.length = 0;
+
+        await restoreExpired(later(2 * HOUR));
+
+        assert.deepEqual(requests(), ['GET /Users/u-bob', 'POST /Users/u-bob/Policy']);
+        assert.equal(users['u-bob'].Policy.IsDisabled, false);
+        assert.equal(fs.readFileSync(storeFile, 'utf-8').trim(), '[]');
+    });
+
+    it('forgets a user who was deleted on the server in the meantime', async () => {
+        await callAs(ADMIN, 'media.disableUser', 'jf-access', { sessionId: 's-bob-tv', seconds: HOUR });
+        delete users['u-bob'];
+
+        await restoreExpired(later(2 * HOUR));
+
+        assert.deepEqual(await disabled(), []);
     });
 });

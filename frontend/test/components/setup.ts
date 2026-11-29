@@ -35,6 +35,11 @@ const matchMedia = (query: string): MediaQueryList => ({
     dispatchEvent: () => false
 });
 
+// Node 25 and later have a localStorage of their own, which is undefined unless Node
+// is started with --localstorage-file and hides the one from jsdom. Node 22 has none.
+const jsdomWindow = (globalThis as unknown as { jsdom: { window: Window } }).jsdom.window;
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: jsdomWindow.localStorage });
+
 Object.defineProperty(window, 'matchMedia', { writable: true, configurable: true, value: matchMedia });
 Object.defineProperty(window, 'ResizeObserver', { writable: true, configurable: true, value: ResizeObserverStub });
 Object.defineProperty(window, 'IntersectionObserver', { writable: true, configurable: true, value: IntersectionObserverStub });

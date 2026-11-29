@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import Swal from 'sweetalert2';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { adminContext, renderWithProviders } from './render';
 import { setLive } from './widgets-helpers';
@@ -18,6 +19,7 @@ import { RadarrWidget } from '../../src/components/dashboard/base-items/widgets/
 import { SabnzbdWidget } from '../../src/components/dashboard/base-items/widgets/SabnzbdWidget';
 import { SonarrWidget } from '../../src/components/dashboard/base-items/widgets/SonarrWidget';
 import { TransmissionWidget } from '../../src/components/dashboard/base-items/widgets/TransmissionWidget';
+import { ToastInitializer } from '../../src/components/toast/ToastInitializer';
 import { realtime } from '../../src/realtime/socket';
 
 const downloadSnapshot = (name: string, state = 'downloading') => ({
@@ -344,6 +346,162 @@ describe('media server widget', () => {
         click.mockRestore();
 
         expect(opened).toEqual(['https://plex.local:32400/web']);
+    });
+
+    describe('disabling a user for a while', () => {
+        const jellyfin = { host: 'jf', _hasApiKey: true };
+        const watching = { sessions: [session], libraryStats: { tvShows: 1, movies: 1 } };
+        const idle = { sessions: [], libraryStats: { tvShows: 1, movies: 1 } };
+        const watchedTopics = () => vi.mocked(realtime.watch).mock.calls.map(([topic]) => topic);
+
+        afterEach(() => {
+            // The confirmation lives outside React's tree, so RTL's cleanup does not remove it
+            Swal.close();
+            document.querySelectorAll('.swal2-container').forEach((node) => node.remove());
+        });
+
+        it('keeps the menu and the list of disabled users away from visitors', () => {
+            setLive('media.sessions', 'media-guest', { data: watching });
+            setLive('media.disabled', 'media-guest', { data: { users: [{ id: 'd1', userName: 'bob', remainingSeconds: 600 }] } });
+            renderWithProviders(<MediaServerWidget id='media-guest' config={jellyfin} />);
+
+            expect(screen.getByText('alice')).toBeTruthy();
+            expect(screen.queryByTestId('MoreVertIcon')).toBeNull();
+            expect(screen.queryByText('Disabled (1)')).toBeNull();
+            // The server would refuse: it is not even asked
+            expect(watchedTopics()).toEqual(['media.sessions']);
+        });
+
+        it('has no menu for Plex, which cannot disable a user on the server', () => {
+            setLive('media.sessions', 'media-plex-admin', { data: watching });
+            renderWithProviders(
+                <MediaServerWidget id='media-plex-admin' config={{ ...jellyfin, clientType: 'plex' }} />,
+                { context: adminContext() }
+            );
+
+            expect(screen.getByText('alice')).toBeTruthy();
+            expect(screen.queryByTestId('MoreVertIcon')).toBeNull();
+            expect(watchedTopics()).toEqual(['media.sessions']);
+        });
+
+        it('asks first, then disables the user behind the session for the chosen time', async () => {
+            setLive('media.sessions', 'media-admin', { data: watching });
+            renderWithProviders(
+                <MediaServerWidget id='media-admin' config={{ ...jellyfin, displayName: 'Living room' }} />,
+                { context: adminContext() }
+            );
+
+            fireEvent.click(screen.getByLabelText('Actions for alice'));
+            expect(screen.getByText('Disable alice for')).toBeTruthy();
+            for (const label of ['1 hour', '6 hours', '12 hours', '1 day', '1 week']) {
+                expect(screen.getByText(label)).toBeTruthy();
+            }
+            fireEvent.click(screen.getByText('6 hours'));
+
+            expect(await screen.findByText('Disable alice for 6 hours?')).toBeTruthy();
+            expect(screen.getByText(/alice is signed out of Living room on every device/)).toBeTruthy();
+            expect(realtime.call).not.toHaveBeenCalled();
+
+            Swal.clickConfirm();
+            await waitFor(() => expect(realtime.call).toHaveBeenCalledWith('media.disableUser', 'media-admin', { sessionId: 's1', seconds: 21600 }));
+        });
+
+        it('disables nobody when the question is answered with cancel', async () => {
+            setLive('media.sessions', 'media-cancel', { data: watching });
+            renderWithProviders(<MediaServerWidget id='media-cancel' config={jellyfin} />, { context: adminContext() });
+
+            fireEvent.click(screen.getByLabelText('Actions for alice'));
+            fireEvent.click(screen.getByText('1 week'));
+            await screen.findByText('Disable alice for 1 week?');
+            Swal.clickDeny();
+
+            await waitFor(() => expect(document.querySelector('.swal2-container')).toBeNull());
+            expect(realtime.call).not.toHaveBeenCalled();
+        });
+
+        it('says why when the server refuses to disable someone', async () => {
+            vi.mocked(realtime.call).mockRejectedValueOnce(new Error('Administrators cannot be disabled'));
+            setLive('media.sessions', 'media-refused', { data: watching });
+            renderWithProviders(
+                <><ToastInitializer /><MediaServerWidget id='media-refused' config={jellyfin} /></>,
+                { context: adminContext() }
+            );
+
+            fireEvent.click(screen.getByLabelText('Actions for alice'));
+            fireEvent.click(screen.getByText('1 hour'));
+            await screen.findByText('Disable alice for 1 hour?');
+            Swal.clickConfirm();
+
+            expect(await screen.findByText('Administrators cannot be disabled')).toBeTruthy();
+        });
+
+        it('lists who is disabled and for how much longer, also while nothing is playing', () => {
+            setLive('media.sessions', 'media-off', { data: idle });
+            setLive('media.disabled', 'media-off', {
+                data: {
+                    users: [
+                        { id: 'd1', userName: 'bob', remainingSeconds: 5 * 3600 + 12 * 60 },
+                        { id: 'd2', userName: 'carol', remainingSeconds: 5 * 86400 + 3 * 3600 + 59 },
+                        { id: 'd3', userName: 'dave', remainingSeconds: 42 * 60 },
+                        { id: 'd4', userName: 'erin', remainingSeconds: 40 },
+                        { id: 'd5', userName: 'frank', remainingSeconds: 0, error: 'Jellyfin is unreachable' }
+                    ]
+                }
+            });
+            renderWithProviders(<MediaServerWidget id='media-off' config={jellyfin} />, { context: adminContext() });
+
+            expect(screen.getByText('Watching (0)')).toBeTruthy();
+            expect(screen.getByText('Disabled (5)')).toBeTruthy();
+            expect(screen.getByText('bob').parentElement?.textContent).toBe('bob5h 12m leftRestore');
+            expect(screen.getByText('5d 3h left')).toBeTruthy();
+            expect(screen.getByText('42m left')).toBeTruthy();
+            expect(screen.getByText('<1m left')).toBeTruthy();
+            // The time is up but access could not be given back: the reason is a hover away, Restore still works
+            expect(screen.getByText('Restore failed').getAttribute('title')).toBe('Jellyfin is unreachable');
+            expect(screen.getAllByText('Restore')).toHaveLength(5);
+        });
+
+        it('restores access with one click, at any moment', async () => {
+            setLive('media.sessions', 'media-restore', { data: watching });
+            setLive('media.disabled', 'media-restore', {
+                data: { users: [{ id: 'd1', userName: 'bob', remainingSeconds: 86000 }, { id: 'd2', userName: 'carol', remainingSeconds: 60 }] }
+            });
+            renderWithProviders(<MediaServerWidget id='media-restore' config={jellyfin} />, { context: adminContext() });
+
+            fireEvent.click(screen.getAllByText('Restore')[1]);
+
+            await waitFor(() => expect(realtime.call).toHaveBeenCalledWith('media.enableUser', 'media-restore', { id: 'd2' }));
+            // No question asked: giving access back does no harm
+            expect(document.querySelector('.swal2-container')).toBeNull();
+        });
+
+        it('says why when access cannot be restored', async () => {
+            vi.mocked(realtime.call).mockRejectedValueOnce(new Error('Jellyfin rejected the saved credentials'));
+            setLive('media.sessions', 'media-stuck', { data: idle });
+            setLive('media.disabled', 'media-stuck', { data: { users: [{ id: 'd1', userName: 'bob', remainingSeconds: 600 }] } });
+            renderWithProviders(
+                <><ToastInitializer /><MediaServerWidget id='media-stuck' config={jellyfin} /></>,
+                { context: adminContext() }
+            );
+
+            fireEvent.click(screen.getByText('Restore'));
+
+            expect(await screen.findByText('Jellyfin rejected the saved credentials')).toBeTruthy();
+            expect(screen.getByText('Restore')).toBeTruthy();
+        });
+
+        it('shows who is disabled in edit mode, without anything to click', () => {
+            setLive('media.sessions', 'media-editing', { data: watching });
+            setLive('media.disabled', 'media-editing', { data: { users: [{ id: 'd1', userName: 'bob', remainingSeconds: 600 }] } });
+            renderWithProviders(<MediaServerWidget id='media-editing' editMode config={jellyfin} />, { context: adminContext() });
+
+            expect(screen.getByText('Disabled (1)')).toBeTruthy();
+            expect(screen.getByText('10m left')).toBeTruthy();
+            expect(screen.queryByText('Restore')).toBeNull();
+            // Only the widget's own edit menu is left
+            expect(screen.getAllByTestId('MoreVertIcon')).toHaveLength(1);
+            expect(screen.queryByLabelText('Actions for alice')).toBeNull();
+        });
     });
 });
 

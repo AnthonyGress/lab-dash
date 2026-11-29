@@ -8,6 +8,7 @@ esbuild.build({
     entryPoints: ['index.ts'],
     bundle: true,
     platform: 'node',
+    // The oldest Node the bundle runs on: the 32-bit ARM image stays on Node 22
     target: 'node22',
     outfile: 'dist/index.js',
     tsconfig: 'tsconfig.json',

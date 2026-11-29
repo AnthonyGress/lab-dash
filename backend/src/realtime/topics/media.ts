@@ -1,5 +1,7 @@
 import {
     createMediaRequest,
+    JELLYFIN_DEFAULT_PORT,
+    MEDIA_SERVER_WIDGET_TYPE,
     MediaServerSnapshot,
     moderateMediaRequest,
     readJellyfinServer,
@@ -8,12 +10,20 @@ import {
     readTvDetails,
     searchMedia
 } from '../../services/media';
+import { disableUser, enableUser, listDisabledUsers } from '../../services/media-access';
 import { describeUpstreamError, readConnection, sourceId, UpstreamConnection } from '../../services/upstream';
 import { Principal, RealtimeError, resolveItem } from '../access';
 import { MethodContext, Registry } from '../registry';
 
-const MEDIA_SERVER_TYPES = ['media-server-widget'];
+const MEDIA_SERVER_TYPES = [MEDIA_SERVER_WIDGET_TYPE];
 const REQUEST_MANAGER_TYPES = ['media-request-manager-widget'];
+
+// A user can be disabled for a minute up to a week
+const MIN_DISABLE_SECONDS = 60;
+const MAX_DISABLE_SECONDS = 7 * 24 * 60 * 60;
+// The list of disabled users only changes by itself when someone's time runs out
+const DISABLED_INTERVAL_MS = 30_000;
+const NOBODY_DISABLED_INTERVAL_MS = 5 * 60 * 1000;
 
 type Target = { name: string; connection: UpstreamConnection; key: string };
 
@@ -21,17 +31,24 @@ type MediaServer = {
     name: string;
     defaultPort: string;
     read: (connection: UpstreamConnection, signal: AbortSignal) => Promise<MediaServerSnapshot>;
+    /** Whether an account can be switched off and on again through the server's API */
+    canDisableUsers: boolean;
 };
 
 const MEDIA_SERVERS = new Map<string, MediaServer>([
     // Jellyfin and Emby use the same API
-    ['jellyfin', { name: 'Jellyfin', defaultPort: '8096', read: readJellyfinServer }],
-    ['emby', { name: 'Emby', defaultPort: '8096', read: readJellyfinServer }],
-    ['plex', { name: 'Plex', defaultPort: '32400', read: readPlexServer }]
+    ['jellyfin', { name: 'Jellyfin', defaultPort: JELLYFIN_DEFAULT_PORT, read: readJellyfinServer, canDisableUsers: true }],
+    ['emby', { name: 'Emby', defaultPort: JELLYFIN_DEFAULT_PORT, read: readJellyfinServer, canDisableUsers: true }],
+    // Plex keeps its accounts at plex.tv: the server itself cannot lock one out
+    ['plex', { name: 'Plex', defaultPort: '32400', read: readPlexServer, canDisableUsers: false }]
 ]);
 
-const resolveMediaServer = (principal: Principal, itemId: string | undefined): Target & Pick<MediaServer, 'read'> => {
-    const item = resolveItem(principal, itemId, MEDIA_SERVER_TYPES);
+const resolveMediaServer = (
+    principal: Principal,
+    itemId: string | undefined,
+    mode: 'read' | 'write' = 'read'
+): Target & Pick<MediaServer, 'read' | 'canDisableUsers'> => {
+    const item = resolveItem(principal, itemId, MEDIA_SERVER_TYPES, mode);
     const clientType = String(item.config?.clientType || 'jellyfin');
     const server = MEDIA_SERVERS.get(clientType);
     if (!server) {
@@ -42,8 +59,40 @@ const resolveMediaServer = (principal: Principal, itemId: string | undefined): T
     // The same address read as Plex and as Jellyfin must not end up sharing one poller
     const key = `media.sessions:${sourceId(server.read === readPlexServer, connection)}`;
 
-    return { name: server.name, connection, key, read: server.read };
+    return { name: server.name, connection, key, read: server.read, canDisableUsers: server.canDisableUsers };
 };
+
+/**
+ * A server whose users can be disabled, for administrators only. That goes for
+ * the list of who is disabled too: a guest looking at a public widget is not
+ * told who has been locked out.
+ */
+const resolveUserAccess = (principal: Principal, itemId: string | undefined): Target & { disabledKey: string } => {
+    const { name, connection, key, canDisableUsers } = resolveMediaServer(principal, itemId, 'write');
+    if (!canDisableUsers) {
+        throw new RealtimeError('BAD_REQUEST', `Disabling users is not supported for ${name}`);
+    }
+
+    // Two widgets on one server show the same list, whichever key each of them uses
+    return { name, connection, key, disabledKey: `media.disabled:${sourceId(connection.origin)}` };
+};
+
+/** Wraps a change to who may use a media server, and pushes the result to everyone watching. */
+const userAccessMethod = (run: (target: Target, params: Record<string, unknown>, itemId: string) => Promise<void>) => (
+    async ({ principal, itemId, params, hub }: MethodContext) => {
+        const target = resolveUserAccess(principal, itemId);
+
+        try {
+            await run(target, (params && typeof params === 'object' ? params : {}) as Record<string, unknown>, itemId as string);
+        } catch (error) {
+            throw describeUpstreamError(target.name, error);
+        }
+
+        hub.refresh(target.key);
+        hub.refresh(target.disabledKey);
+        return { success: true };
+    }
+);
 
 const resolveRequestManager = (principal: Principal, itemId: string | undefined, mode: 'read' | 'write'): Target => {
     const item = resolveItem(principal, itemId, REQUEST_MANAGER_TYPES, mode);
@@ -94,6 +143,49 @@ export const registerMediaTopics = (registry: Registry): void => {
             }
         };
     });
+
+    // Who is disabled on a Jellyfin or Emby server for now, and for how much longer
+    registry.topic('media.disabled', (principal, itemId) => {
+        const { connection, disabledKey } = resolveUserAccess(principal, itemId);
+
+        return {
+            key: disabledKey,
+            intervalMs: data => (
+                (data as { users: unknown[] } | undefined)?.users.length ? DISABLED_INTERVAL_MS : NOBODY_DISABLED_INTERVAL_MS
+            ),
+            // Kept by Lab Dash itself, so there is no server to ask
+            read: async () => ({
+                users: listDisabledUsers(connection.origin).map(({ id, userName, until, lastError }) => ({
+                    id,
+                    userName,
+                    // Seconds left rather than a time of day: the browser's clock may be off
+                    remainingSeconds: Math.max(0, Math.ceil((until - Date.now()) / 1000)),
+                    error: lastError
+                }))
+            })
+        };
+    });
+
+    registry
+        // Signs a user out of every device and keeps them out until the time is up
+        .method('media.disableUser', userAccessMethod(async ({ name, connection }, { sessionId, seconds }, itemId) => {
+            if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 200) {
+                throw new RealtimeError('BAD_REQUEST', 'sessionId is required');
+            }
+            if (!Number.isInteger(seconds) || (seconds as number) < MIN_DISABLE_SECONDS || (seconds as number) > MAX_DISABLE_SECONDS) {
+                throw new RealtimeError('BAD_REQUEST', 'seconds must be a whole number between a minute and a week');
+            }
+
+            await disableUser({ itemId, serverName: name, connection }, sessionId, seconds as number);
+        }))
+        // Gives access back early, at any moment
+        .method('media.enableUser', userAccessMethod(async ({ connection }, { id }) => {
+            if (typeof id !== 'string' || !id || id.length > 200) {
+                throw new RealtimeError('BAD_REQUEST', 'id is required');
+            }
+
+            await enableUser(connection, id);
+        }));
 
     // The latest media requests of a Jellyseerr or Overseerr instance
     registry.topic('media.requests', (principal, itemId) => {

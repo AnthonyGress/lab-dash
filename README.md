@@ -100,6 +100,15 @@ location / {
 }
 ```
 
+## Disabling a media server user for a while
+On a Jellyfin or Emby widget, an admin can open the ⋮ menu of a session and disable the user behind it for 1 hour, 6 hours, 12 hours, 1 day or 1 week.
+
+- The user is signed out of the media server on every device and cannot sign in until the time is up. Afterwards they have to sign in again.
+- Whoever is disabled is listed in the widget with the time left and a **Restore** button, which gives access back at once.
+- Lab Dash keeps the time itself, in `media-disabled-users.json` next to `config.json`. If Lab Dash is not running when the time is up, access comes back when it starts again.
+- The API key of the widget needs administrator rights on the media server. Keys created in the Jellyfin or Emby dashboard have them. Administrators of the media server cannot be disabled.
+- Not available for Plex: a Plex server has no switch to lock a user out.
+
 ## Running Docker compose file
 
 ```bash
@@ -122,6 +131,7 @@ echo "SECRET=$(openssl rand -base64 32)" > backend/.env
 npm install
 npm run dev
 ```
+The frontend runs on port 2022 and the backend on 2023. If 2023 is taken, the backend moves to the next free port and the frontend follows it. To start somewhere else: `PORT=3001 npm run dev`.
 
 ### Tests
 Both suites, from the repository root:
