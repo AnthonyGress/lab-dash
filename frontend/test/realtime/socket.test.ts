@@ -7,8 +7,8 @@ type Frame = Record<string, unknown>;
 type Outcome = { ok: true; result: unknown } | { ok: false; message: string };
 type Registered = [EventTarget, string, Parameters<EventTarget['addEventListener']>[1]];
 
-// Outside production BACKEND_URL falls back to http://<hostname>:5000, and jsdom runs at http://localhost:3000
-const WS_URL = 'ws://localhost:5000/api/ws';
+// Outside production BACKEND_URL falls back to http://<hostname>:2023, and jsdom runs at http://localhost:3000
+const WS_URL = 'ws://localhost:2023/api/ws';
 
 /** Stands in for the browser's WebSocket; the test plays the server through open/message/serverClose. */
 class FakeWebSocket {

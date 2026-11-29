@@ -6,10 +6,12 @@ export const initialItems = [
     { id: 'system-monitor-widget', label: 'System Monitor Widget', type: ITEM_TYPE.SYSTEM_MONITOR_WIDGET },
 ];
 
+// In development the backend runs on its own port: `npm run dev` at the repository root passes
+// the one it picked as VITE_BACKEND_PORT, and 2023 is where the backend starts on its own
 export const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || (
     import.meta.env.PROD
         ? ''
-        : `http://${window.location.hostname}:5000`
+        : `http://${window.location.hostname}:${import.meta.env.VITE_BACKEND_PORT || 2023}`
 );
 
 export const FIFTEEN_MIN_IN_MS = 900000;

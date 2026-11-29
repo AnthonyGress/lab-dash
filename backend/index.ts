@@ -4,6 +4,7 @@ import { createServer } from 'http';
 
 import { createApp } from './src/app';
 import { attachRealtime } from './src/realtime';
+import { startMediaAccessTimer } from './src/services/media-access';
 import { BackupService } from './src/utils/backup.service';
 import { warnIfWeakSecret } from './src/utils/secret';
 
@@ -25,4 +26,7 @@ server.listen(PORT, '0.0.0.0', async () => {
     } catch (error) {
         console.error('Failed to initialize backup service:', error);
     }
+
+    // Media server users disabled for a while get their access back on time
+    startMediaAccessTimer();
 });
