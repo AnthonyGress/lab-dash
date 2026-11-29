@@ -12,6 +12,7 @@ export enum ITEM_TYPE {
     NOTES_WIDGET = 'notes-widget',
     SONARR_WIDGET = 'sonarr-widget',
     RADARR_WIDGET = 'radarr-widget',
+    DOCKER_WIDGET = 'docker-widget',
     DUAL_WIDGET = 'dual-widget',
     GROUP_WIDGET = 'group-widget',
     APP_SHORTCUT = 'app-shortcut',

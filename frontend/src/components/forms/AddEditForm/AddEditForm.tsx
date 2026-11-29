@@ -85,6 +85,14 @@ export const AddEditForm = ({ handleClose, existingItem, onSubmit }: Props) => {
         }
     }, [selectedItemType, selectedWidgetType, existingItem, formContext]);
 
+    // A new Docker widget starts out hidden from visitors. Its content is for admins
+    // either way: unticked, visitors see the widget but not the containers.
+    useEffect(() => {
+        if (!existingItem && selectedItemType === 'widget' && selectedWidgetType === ITEM_TYPE.DOCKER_WIDGET) {
+            formContext.setValue('adminOnly', true);
+        }
+    }, [selectedItemType, selectedWidgetType, existingItem, formContext]);
+
     const handleCustomIconSelect = (file: File | null) => {
         setCustomIconFile(file);
     };

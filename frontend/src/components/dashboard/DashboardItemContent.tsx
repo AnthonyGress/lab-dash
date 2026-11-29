@@ -8,6 +8,7 @@ import { BlankWidget } from './base-items/widgets/BlankWidget';
 import { DateTimeWidget } from './base-items/widgets/DateTimeWidget';
 import { DelugeWidget } from './base-items/widgets/DelugeWidget';
 import { DiskMonitorWidget } from './base-items/widgets/DiskMonitorWidget';
+import { DockerWidget } from './base-items/widgets/DockerWidget';
 import { DualWidget } from './base-items/widgets/DualWidget';
 import { GroupWidgetItem } from './base-items/widgets/GroupWidgetItem';
 import { MediaRequestManagerWidget } from './base-items/widgets/MediaRequestManagerWidget';
@@ -96,6 +97,8 @@ export const DashboardItemContent = React.memo(({ item, editMode, onDelete, onEd
         return contained(<SonarrWidget config={config} id={id} />);
     case ITEM_TYPE.RADARR_WIDGET:
         return contained(<RadarrWidget config={config} id={id} />);
+    case ITEM_TYPE.DOCKER_WIDGET:
+        return contained(<DockerWidget id={id} />);
     case ITEM_TYPE.MEDIA_REQUEST_MANAGER_WIDGET:
         return contained(
             <MediaRequestManagerWidget

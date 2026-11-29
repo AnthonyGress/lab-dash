@@ -7,6 +7,7 @@ import {
 import {
     FaClock,
     FaCloudSun,
+    FaDocker,
     FaDownload,
     FaFilm,
     FaHdd,
@@ -41,6 +42,12 @@ export const WIDGET_OPTIONS = [
         label: 'Disk Monitor',
         icon: FaHdd,
         description: 'View disk usage and storage information'
+    },
+    {
+        id: ITEM_TYPE.DOCKER_WIDGET,
+        label: 'Docker Containers',
+        icon: FaDocker,
+        description: 'Start, stop and restart Docker containers'
     },
     {
         id: ITEM_TYPE.DOWNLOAD_CLIENT,

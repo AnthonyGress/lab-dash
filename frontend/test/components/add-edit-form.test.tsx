@@ -131,6 +131,15 @@ describe('useExistingItem', () => {
         expect(spacer.result.current.getValues('placeholderSize')).toBe('row');
     });
 
+    it('opens a widget that has no settings of its own as a widget', () => {
+        const { result } = renderFilled(makeItem(ITEM_TYPE.DOCKER_WIDGET, { adminOnly: false }));
+
+        expect(result.current.getValues('itemType')).toBe('widget');
+        expect(result.current.getValues('widgetType')).toBe(ITEM_TYPE.DOCKER_WIDGET);
+        // What was saved wins over the default for new Docker widgets
+        expect(result.current.getValues('adminOnly')).toBe(false);
+    });
+
     it('starts a new item with blank defaults', () => {
         const { result } = renderFilled(null);
 
@@ -206,12 +215,48 @@ describe('AddEditForm', () => {
 
         expect(await screen.findByText('Configure Weather')).toBeTruthy();
         expect(screen.getByText('Temperature Unit:')).toBeTruthy();
-        expect(screen.getByRole('checkbox', { name: 'Admin Only' })).toBeTruthy();
+        expect((screen.getByRole('checkbox', { name: 'Admin Only' }) as HTMLInputElement).checked).toBe(false);
         expect(screen.getByRole('button', { name: 'Add' })).toBeTruthy();
 
         fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
         expect(await screen.findByText('Select Widget')).toBeTruthy();
+    });
+
+    it('adds a Docker widget that starts out for administrators only', async () => {
+        const { context, handleClose } = renderForm();
+        fireEvent.click(screen.getByText('Widget'));
+        fireEvent.click(await screen.findByText('Docker Containers'));
+
+        expect(await screen.findByText('Configure Docker Containers')).toBeTruthy();
+        const adminOnly = screen.getByRole('checkbox', { name: 'Admin Only' }) as HTMLInputElement;
+        await waitFor(() => expect(adminOnly.checked).toBe(true));
+        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+        await waitFor(() => expect(context.addItem).toHaveBeenCalledWith(expect.objectContaining({
+            type: ITEM_TYPE.DOCKER_WIDGET,
+            adminOnly: true,
+            config: undefined
+        })));
+        await waitFor(() => expect(handleClose).toHaveBeenCalled());
+    });
+
+    it('lets the Docker widget be shown to visitors, who then see it without the containers', async () => {
+        const { context } = renderForm();
+        fireEvent.click(screen.getByText('Widget'));
+        fireEvent.click(await screen.findByText('Docker Containers'));
+        await screen.findByText('Configure Docker Containers');
+        const adminOnly = screen.getByRole('checkbox', { name: 'Admin Only' }) as HTMLInputElement;
+        await waitFor(() => expect(adminOnly.checked).toBe(true));
+
+        fireEvent.click(adminOnly);
+        await waitFor(() => expect(adminOnly.checked).toBe(false));
+        fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+        await waitFor(() => expect(context.addItem).toHaveBeenCalledWith(expect.objectContaining({
+            type: ITEM_TYPE.DOCKER_WIDGET,
+            adminOnly: false
+        })));
     });
 
     it('adds a new app shortcut with a custom icon', async () => {

@@ -148,6 +148,13 @@ describe('DashboardItemContent', () => {
         expect(screen.getByText('Europe/London')).toBeTruthy();
     });
 
+    it('shows the Docker widget, which tells visitors it is for administrators', () => {
+        renderContent(makeItem(ITEM_TYPE.DOCKER_WIDGET, { id: 'docker' }));
+
+        expect(screen.getByText('Docker')).toBeTruthy();
+        expect(screen.getByText('Docker containers are shown to administrators only')).toBeTruthy();
+    });
+
     it('shows a blank placeholder for legacy blank types and anything unknown', () => {
         const blankApp = renderContent(makeItem(ITEM_TYPE.BLANK_APP, { id: 'blank-app' }));
         expect(blankApp.container.querySelector('[data-preview="false"]')).not.toBeNull();

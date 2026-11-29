@@ -6,6 +6,7 @@ import { adminContext, renderWithProviders } from './render';
 import { setLive } from './widgets-helpers';
 import { AdGuardWidget } from '../../src/components/dashboard/base-items/widgets/AdGuardWidget/AdGuardWidget';
 import { DelugeWidget } from '../../src/components/dashboard/base-items/widgets/DelugeWidget';
+import { DockerWidget } from '../../src/components/dashboard/base-items/widgets/DockerWidget';
 import { DownloadClientWidget } from '../../src/components/dashboard/base-items/widgets/DownloadClientWidget';
 import { LiveDownloadClientWidget } from '../../src/components/dashboard/base-items/widgets/LiveDownloadClientWidget';
 import { LiveQueueWidget } from '../../src/components/dashboard/base-items/widgets/LiveQueueWidget';
@@ -551,5 +552,189 @@ describe('media request manager widget', () => {
         );
         expect(screen.getByText('Dune')).toBeTruthy();
         expect(screen.getAllByRole('button')).toHaveLength(guestButtons + 2);
+    });
+});
+
+describe('Docker containers widget', () => {
+    const WEB = 'a'.repeat(64);
+    const DB = 'b'.repeat(64);
+    const OWN = 'c'.repeat(64);
+    const snapshot = {
+        containers: [
+            { id: DB, name: 'db', state: 'exited', status: 'Exited (0) 3 days ago' },
+            { id: OWN, name: 'lab-dash', state: 'running', status: 'Up 5 minutes', self: true },
+            { id: WEB, name: 'web', state: 'running', status: 'Up 2 hours' }
+        ]
+    };
+    const slow = { timeoutMs: 150_000 };
+
+    afterEach(() => {
+        // The confirmation lives outside React's tree, so RTL's cleanup does not remove it
+        Swal.close();
+        document.querySelectorAll('.swal2-container').forEach((node) => node.remove());
+    });
+
+    it('keeps the containers from anyone who is not an administrator', () => {
+        setLive('docker.containers', 'docker-guest', { data: snapshot });
+        renderWithProviders(<DockerWidget id='docker-guest' />);
+
+        expect(screen.getByText('Docker containers are shown to administrators only')).toBeTruthy();
+        expect(screen.queryByText('web')).toBeNull();
+        expect(screen.queryByText('Retry')).toBeNull();
+        // Not even asked for: the server would refuse
+        expect(realtime.watch).not.toHaveBeenCalled();
+    });
+
+    it('spins until the first list arrives', () => {
+        renderWithProviders(<DockerWidget id='docker-loading' />, { context: adminContext() });
+
+        expect(screen.getByText('Docker')).toBeTruthy();
+        expect(screen.getByRole('progressbar')).toBeTruthy();
+        expect(screen.queryByText('Retry')).toBeNull();
+        expect(realtime.watch).toHaveBeenCalledWith('docker.containers', 'docker-loading', expect.any(Function));
+    });
+
+    it('lists the containers by name with their state', () => {
+        setLive('docker.containers', 'docker-list', { data: snapshot });
+        renderWithProviders(<DockerWidget id='docker-list' />, { context: adminContext() });
+
+        expect(screen.getByText('db')).toBeTruthy();
+        expect(screen.getByText('web')).toBeTruthy();
+        expect(screen.getByText('lab-dash')).toBeTruthy();
+        expect(screen.getByText('Exited (0) 3 days ago')).toBeTruthy();
+        expect(screen.getByText('Up 2 hours')).toBeTruthy();
+        expect(screen.getByText('Up 5 minutes · this dashboard')).toBeTruthy();
+        expect(screen.getAllByLabelText('running')).toHaveLength(2);
+        expect(screen.getAllByLabelText('exited')).toHaveLength(1);
+    });
+
+    it('offers to start what is stopped, and to stop or restart what is running', () => {
+        setLive('docker.containers', 'docker-buttons', { data: snapshot });
+        renderWithProviders(<DockerWidget id='docker-buttons' />, { context: adminContext() });
+
+        expect(screen.getByLabelText('Start db')).toBeTruthy();
+        expect(screen.queryByLabelText('Stop db')).toBeNull();
+        expect(screen.queryByLabelText('Restart db')).toBeNull();
+        expect(screen.getByLabelText('Stop web')).toBeTruthy();
+        expect(screen.getByLabelText('Restart web')).toBeTruthy();
+        expect(screen.queryByLabelText('Start web')).toBeNull();
+    });
+
+    it('starts a container at once, and waits as long as Docker may need', async () => {
+        setLive('docker.containers', 'docker-start', { data: snapshot });
+        renderWithProviders(<DockerWidget id='docker-start' />, { context: adminContext() });
+
+        fireEvent.click(screen.getByLabelText('Start db'));
+
+        await waitFor(() => expect(realtime.call).toHaveBeenCalledWith('docker.start', 'docker-start', { id: DB }, slow));
+        expect(document.querySelector('.swal2-container')).toBeNull();
+    });
+
+    it('asks before stopping or restarting a container', async () => {
+        setLive('docker.containers', 'docker-stop', { data: snapshot });
+        renderWithProviders(<DockerWidget id='docker-stop' />, { context: adminContext() });
+
+        fireEvent.click(screen.getByLabelText('Stop web'));
+        await screen.findByText('Stop web?');
+        expect(realtime.call).not.toHaveBeenCalled();
+        Swal.clickConfirm();
+        await waitFor(() => expect(realtime.call).toHaveBeenCalledWith('docker.stop', 'docker-stop', { id: WEB }, slow));
+
+        fireEvent.click(await screen.findByLabelText('Restart web'));
+        await screen.findByText('Restart web?');
+        Swal.clickConfirm();
+        await waitFor(() => expect(realtime.call).toHaveBeenCalledWith('docker.restart', 'docker-stop', { id: WEB }, slow));
+    });
+
+    it('leaves the container alone when the question is answered with Cancel', async () => {
+        setLive('docker.containers', 'docker-cancel', { data: snapshot });
+        renderWithProviders(<DockerWidget id='docker-cancel' />, { context: adminContext() });
+
+        fireEvent.click(screen.getByLabelText('Stop web'));
+        await screen.findByText('Stop web?');
+        Swal.clickDeny();
+
+        await waitFor(() => expect(document.querySelector('.swal2-container')).toBeNull());
+        expect(realtime.call).not.toHaveBeenCalled();
+    });
+
+    it('does not offer to stop the dashboard itself, and warns before restarting it', async () => {
+        setLive('docker.containers', 'docker-self', { data: snapshot });
+        renderWithProviders(<DockerWidget id='docker-self' />, { context: adminContext() });
+
+        expect(screen.queryByLabelText('Stop lab-dash')).toBeNull();
+        fireEvent.click(screen.getByLabelText('Restart lab-dash'));
+
+        await screen.findByText('Restart lab-dash?');
+        expect(screen.getByText('Lab Dash runs in this container. The dashboard will be unavailable until it is back up.')).toBeTruthy();
+        Swal.clickConfirm();
+        await waitFor(() => expect(realtime.call).toHaveBeenCalledWith('docker.restart', 'docker-self', { id: OWN }, slow));
+    });
+
+    it('shows that a container is being worked on until Docker is done', async () => {
+        let finish: () => void = () => undefined;
+        vi.mocked(realtime.call).mockReturnValueOnce(new Promise<undefined>((resolve) => {
+            finish = () => resolve(undefined);
+        }));
+        setLive('docker.containers', 'docker-busy', { data: snapshot });
+        renderWithProviders(<DockerWidget id='docker-busy' />, { context: adminContext() });
+
+        fireEvent.click(screen.getByLabelText('Start db'));
+
+        // Only that row: the others can still be used
+        await waitFor(() => expect(screen.queryByLabelText('Start db')).toBeNull());
+        expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+        expect(screen.getByLabelText('Stop web')).toBeTruthy();
+
+        finish();
+        expect(await screen.findByLabelText('Start db')).toBeTruthy();
+        expect(screen.queryByRole('progressbar')).toBeNull();
+    });
+
+    it('says why when Docker could not do it', async () => {
+        vi.mocked(realtime.call).mockRejectedValueOnce(new Error('Bind for 0.0.0.0:80 failed: port is already allocated'));
+        setLive('docker.containers', 'docker-refused', { data: snapshot });
+        renderWithProviders(<><ToastInitializer /><DockerWidget id='docker-refused' /></>, { context: adminContext() });
+
+        fireEvent.click(screen.getByLabelText('Start db'));
+
+        expect(await screen.findByText('Bind for 0.0.0.0:80 failed: port is already allocated')).toBeTruthy();
+        expect(await screen.findByLabelText('Start db')).toBeTruthy();
+    });
+
+    it('hides the buttons in edit mode', () => {
+        setLive('docker.containers', 'docker-edit', { data: snapshot });
+        renderWithProviders(<DockerWidget id='docker-edit' />, { context: adminContext({ editMode: true }) });
+
+        expect(screen.getByText('web')).toBeTruthy();
+        expect(screen.queryAllByRole('button')).toHaveLength(0);
+    });
+
+    it('says how to give it access when Docker is not reachable, with a retry', () => {
+        const error = 'Docker is not reachable at /var/run/docker.sock. Mount /var/run/docker.sock into the Lab Dash container or set DOCKER_HOST.';
+        setLive('docker.containers', 'docker-error', { error });
+        renderWithProviders(<DockerWidget id='docker-error' />, { context: adminContext() });
+
+        expect(screen.getByText(error)).toBeTruthy();
+        expect(screen.queryByRole('progressbar')).toBeNull();
+        fireEvent.click(screen.getByText('Retry'));
+        expect(realtime.reconnect).toHaveBeenCalled();
+    });
+
+    it('keeps the last list on screen when an update fails', () => {
+        setLive('docker.containers', 'docker-stale', { data: snapshot, error: 'Docker did not answer in time' });
+        renderWithProviders(<DockerWidget id='docker-stale' />, { context: adminContext() });
+
+        expect(screen.getByText('Docker did not answer in time')).toBeTruthy();
+        expect(screen.getByText('web')).toBeTruthy();
+        expect(screen.getByLabelText('Stop web')).toBeTruthy();
+        expect(screen.queryByText('Retry')).toBeNull();
+    });
+
+    it('says so when there are no containers', () => {
+        setLive('docker.containers', 'docker-empty', { data: { containers: [] } });
+        renderWithProviders(<DockerWidget id='docker-empty' />, { context: adminContext() });
+
+        expect(screen.getByText('No containers')).toBeTruthy();
     });
 });

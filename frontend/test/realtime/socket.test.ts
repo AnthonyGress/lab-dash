@@ -360,6 +360,17 @@ describe('calls', () => {
         expect(await result).toEqual({ ok: false, message: 'The server did not answer in time' });
     });
 
+    it('waits longer for a call that is slow by nature, when asked to', async () => {
+        realtime.watch('docker.containers', 'item-1', noop);
+        openLatest();
+        const result = outcome(realtime.call('docker.stop', 'item-1', { id: 'abc' }, { timeoutMs: 150_000 }));
+
+        await vi.advanceTimersByTimeAsync(149_999);
+        expect(await stillPending(result)).toBe(true);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await result).toEqual({ ok: false, message: 'The server did not answer in time' });
+    });
+
     it('rejects calls in flight when the connection drops and never repeats them', async () => {
         realtime.watch('sonarr', 'item-1', noop);
         const first = openLatest();

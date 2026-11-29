@@ -122,15 +122,24 @@ class RealtimeSocket {
         this.streams.get(streamKey(topic, itemId))?.state ?? EMPTY_STATE
     );
 
-    /** Runs a one-off action or query on the server. Rejects with a message meant for the user. */
-    call = <T = unknown>(method: string, itemId?: string, params?: unknown): Promise<T> => (
+    /**
+     * Runs a one-off action or query on the server. Rejects with a message meant for the user.
+     *
+     * @param options.timeoutMs how long to wait for the answer, for actions that are slow by nature
+     */
+    call = <T = unknown>(
+        method: string,
+        itemId?: string,
+        params?: unknown,
+        options: { timeoutMs?: number } = {}
+    ): Promise<T> => (
         new Promise<T>((resolve, reject) => {
             const id = this.nextCallId++;
             const frame = { t: 'call', id, method, itemId, params };
             const timer = setTimeout(() => {
                 this.calls.delete(id);
                 reject(new Error('The server did not answer in time'));
-            }, CALL_TIMEOUT_MS);
+            }, options.timeoutMs ?? CALL_TIMEOUT_MS);
 
             this.calls.set(id, { frame, resolve: resolve as (result: unknown) => void, reject, timer });
             if (this.isOpen()) this.send(frame);

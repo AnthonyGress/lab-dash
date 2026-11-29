@@ -107,6 +107,8 @@ describe('sizes per item type', () => {
 
         assert.deepEqual(breakpoints.map(bp => getDefaultGridSize({ type: SHORTCUT }, bp).w), [12, 12, 6, 4]);
         assert.deepEqual(getDefaultGridSize({ type: ITEM_TYPE.DUAL_WIDGET }, 'lg'), { w: 12, h: 52 });
+        // A list of containers needs the height of the other list widgets
+        assert.deepEqual(getDefaultGridSize({ type: ITEM_TYPE.DOCKER_WIDGET }, 'lg'), { w: 12, h: 52 });
         assert.deepEqual(getDefaultGridSize({ type: ITEM_TYPE.BLANK_ROW }, 'lg'), { w: 36, h: 14 });
     });
 

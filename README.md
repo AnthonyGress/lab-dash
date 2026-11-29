@@ -35,18 +35,18 @@ services:
   lab-dash:
       container_name: lab-dash
       image: ghcr.io/anthonygress/lab-dash:latest
-      privileged: true
       #network_mode: host # for monitoring network usage stats. run `sudo ufw allow 2022/tcp` on ubuntu to allow access through firewall
       ports:
         - 2022:2022
       environment:
         - SECRET=YOUR_SECRET_KEY # required: replace with a random string of at least 32 characters.
         # Lab Dash does not start with this placeholder. Run `openssl rand -base64 32` to generate a key
+        #- DOCKER_HOST=tcp://socket-proxy:2375 # optional: for the Docker containers widget, through a socket proxy instead of the socket below
       volumes:
         - /sys:/sys:ro
         - /docker/lab-dash/config:/config
         - /docker/lab-dash/uploads:/app/public/uploads
-        - /var/run/docker.sock:/var/run/docker.sock
+        #- /var/run/docker.sock:/var/run/docker.sock # optional: for the Docker containers widget. Gives Lab Dash control of Docker on this host
       restart: unless-stopped
 ```
 
@@ -61,6 +61,22 @@ services:
 | `ALLOWED_ORIGINS` | Optional. Comma-separated origins (for example `https://dash.example.com`) allowed to log in, make changes and open the live connection when your reverse proxy does not pass the original host name through |
 | `VERIFY_CERTIFICATES` | Optional. Set to `true` to check the HTTPS certificates of the services your widgets and status checks connect to. Off by default, because services on a home network often use self-signed certificates. To trust your own certificate authority, also point Node's `NODE_EXTRA_CA_CERTS` at its certificate file |
 | `UPLOAD_DIRECTORY` | Optional. Folder for uploaded icons and backgrounds (default `public/uploads` inside the app folder, which the compose file mounts) |
+| `DOCKER_HOST` | Optional. Where the Docker containers widget reaches Docker: `unix:///path/to/docker.sock`, or `tcp://host:2375` for a socket proxy. Default `/var/run/docker.sock` |
+
+### Docker containers widget
+Lists the containers on the host by name with their state, and lets an administrator start, stop and restart them. It does nothing until Lab Dash is given access to Docker, in one of two ways:
+
+- Mount the Docker socket: uncomment `- /var/run/docker.sock:/var/run/docker.sock` in the compose file.
+- Or run a Docker socket proxy that allows listing, starting, stopping and restarting containers, and point Lab Dash at it with `DOCKER_HOST=tcp://socket-proxy:2375`.
+
+Without either, the widget shows a message saying so.
+
+> [!WARNING]
+> Access to the Docker socket is control of the host: whoever can use it can start a container with any folder of the host mounted. Lab Dash only lists, starts, stops and restarts containers, and only for administrators, but mounting the socket read-only (`:ro`) does not limit what Docker accepts over it. A socket proxy does.
+
+- Only administrators get the list. With **Admin Only** unticked, visitors see the widget but not the containers.
+- The container Lab Dash itself runs in can be restarted from the widget, but not stopped: there would be no dashboard left to start it from.
+- `DOCKER_HOST` is plain `unix://` or `tcp://`. Docker daemons that require TLS client certificates are not supported.
 
 # Usage
 Lab Dash can aslo be accessed from any web browser via 
@@ -140,7 +156,7 @@ npm test
 ```
 One side at a time with `npm run test:backend` or `npm run test:frontend`. Each package also has `npm run test:watch`.
 
-- `backend/test/` uses the Node test runner. `unit/` covers crypto, the config store, request tracking, poller naming, the certificate setting and file helpers, `api/` every HTTP route (auth, config, notes, uploads, app icons, system, health, timezone, rate limits), the access rules and the origin check, `realtime/` the WebSocket gateway and poller hub, and `integrations/` each service family (Sonarr/Radarr, Jellyfin/Plex/Jellyseerr, DNS blockers, download clients) against fake servers. `helpers/` holds the shared fixture config, HTTP and session helpers. Tests never touch the real config, users or uploads: the fixture points them at a temp folder.
+- `backend/test/` uses the Node test runner. `unit/` covers crypto, the config store, request tracking, poller naming, the certificate setting and file helpers, `api/` every HTTP route (auth, config, notes, uploads, app icons, system, health, timezone, rate limits), the access rules and the origin check, `realtime/` the WebSocket gateway and poller hub, and `integrations/` each service family (Sonarr/Radarr, Jellyfin/Plex/Jellyseerr, DNS blockers, download clients, Docker) against fake servers. `helpers/` holds the shared fixture config, HTTP and session helpers. Tests never touch the real config, users or uploads: the fixture points them at a temp folder.
 - `frontend/test/` uses Vitest with two projects. `unit/`, `realtime/` and `hooks/` run in Node (the dashboard grid, utilities, the shared socket client, the live-data hook). `components/` renders every React component in jsdom with the API and the socket replaced (`test/components/setup.ts`) and the app's providers around it (`test/components/render.tsx`). `npx vitest run --project components` runs just those.
 
 The deploy workflows run both suites before the Docker image is built, and pull requests run them in `quality-check`.

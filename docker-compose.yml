@@ -9,8 +9,10 @@ services:
     environment:
       - SECRET=YOUR_SECRET_KEY # required: replace with a random string of at least 32 characters.
       # Lab Dash does not start with this placeholder. Run `openssl rand -base64 32` to generate a key
+      #- DOCKER_HOST=tcp://socket-proxy:2375 # optional: for the Docker containers widget, through a socket proxy instead of the socket below
     volumes:
       - /sys:/sys:ro
       - /docker/lab-dash/config:/config
       - /docker/lab-dash/uploads:/app/public/uploads
+      #- /var/run/docker.sock:/var/run/docker.sock # optional: for the Docker containers widget. Gives Lab Dash control of Docker on this host
     restart: unless-stopped

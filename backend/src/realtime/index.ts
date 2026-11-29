@@ -4,6 +4,7 @@ import { GatewayOptions, RealtimeGateway } from './gateway';
 import { Registry } from './registry';
 import { registerArrTopics } from './topics/arr';
 import { registerDnsBlockerTopics } from './topics/dns-blockers';
+import { registerDockerTopics } from './topics/docker';
 import { registerDownloadClientTopics } from './topics/download-clients';
 import { registerHealthTopics } from './topics/health';
 import { registerMediaTopics } from './topics/media';
@@ -20,6 +21,7 @@ export const createRegistry = (): Registry => {
     registerArrTopics(registry);
     registerMediaTopics(registry);
     registerWeatherTopics(registry);
+    registerDockerTopics(registry);
     return registry;
 };
 
