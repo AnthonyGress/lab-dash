@@ -268,7 +268,7 @@ export const createWidgetConfig = async (
             clientType: data.mediaServerType || 'jellyfin',
             displayName: data.mediaServerName || '',
             host: data.msHost || '',
-            port: data.msPort || '8096',
+            port: data.msPort || (data.mediaServerType === 'plex' ? '32400' : '8096'),
             ssl: data.msSsl || false,
             showLabel: data.showLabel !== undefined ? data.showLabel : true
         };

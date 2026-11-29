@@ -10,8 +10,10 @@ import { FormValues } from '../AddEditForm/types';
 const MEDIA_SERVER_OPTIONS = [
     { id: 'jellyfin', label: 'Jellyfin' },
     { id: 'emby', label: 'Emby' },
-    // { id: 'plex', label: 'Plex (Coming Soon)' }
+    { id: 'plex', label: 'Plex' }
 ];
+
+const defaultPort = (type: string): string => (type === 'plex' ? '32400' : '8096');
 
 interface MediaServerWidgetConfigProps {
     formContext: UseFormReturn<FormValues>;
@@ -25,6 +27,9 @@ export const MediaServerWidgetConfig = ({ formContext }: MediaServerWidgetConfig
     const [mediaServerType, setMediaServerType] = useState<string>(
         watchedMediaServerType || formContext.getValues('mediaServerType') || 'jellyfin'
     );
+    const isPlex = mediaServerType === 'plex';
+    // Plex calls its key a token
+    const keyLabel = isPlex ? 'Plex Token' : 'API Key';
 
     const textFieldStyling = {
         '& .MuiOutlinedInput-root': {
@@ -45,8 +50,7 @@ export const MediaServerWidgetConfig = ({ formContext }: MediaServerWidgetConfig
             // Set default port if there's no existing port value (for new widgets)
             const currentPort = formContext.getValues('msPort');
             if (!currentPort || currentPort === '') {
-                const defaultPort = watchedMediaServerType === 'plex' ? '32400' : '8096';
-                formContext.setValue('msPort', defaultPort);
+                formContext.setValue('msPort', defaultPort(watchedMediaServerType));
             }
 
             // Set default display name if there's no existing name value (for new widgets)
@@ -78,6 +82,13 @@ export const MediaServerWidgetConfig = ({ formContext }: MediaServerWidgetConfig
                         value={mediaServerType}
                         onChange={(e) => {
                             const newType = e.target.value;
+
+                            // Follow the new server's usual port, unless another one was typed in
+                            const currentPort = formContext.getValues('msPort');
+                            if (!currentPort || currentPort === defaultPort(mediaServerType)) {
+                                formContext.setValue('msPort', defaultPort(newType));
+                            }
+
                             setMediaServerType(newType);
                             formContext.setValue('mediaServerType', newType);
 
@@ -124,7 +135,7 @@ export const MediaServerWidgetConfig = ({ formContext }: MediaServerWidgetConfig
                     slotProps={{
                         inputLabel: { style: { color: theme.palette.text.primary } }
                     }}
-                    placeholder='Jellyfin'
+                    placeholder={isPlex ? 'Plex' : 'Jellyfin'}
                 />
             </Grid>
 
@@ -140,7 +151,7 @@ export const MediaServerWidgetConfig = ({ formContext }: MediaServerWidgetConfig
                     slotProps={{
                         inputLabel: { style: { color: theme.palette.text.primary } }
                     }}
-                    placeholder='192.168.1.100 or jellyfin.example.com'
+                    placeholder={`192.168.1.100 or ${isPlex ? 'plex' : 'jellyfin'}.example.com`}
                 />
             </Grid>
 
@@ -162,7 +173,7 @@ export const MediaServerWidgetConfig = ({ formContext }: MediaServerWidgetConfig
             <Grid>
                 <TextFieldElement
                     name='msApiKey'
-                    label='API Key'
+                    label={keyLabel}
                     type='password'
                     variant='outlined'
                     fullWidth
@@ -172,15 +183,17 @@ export const MediaServerWidgetConfig = ({ formContext }: MediaServerWidgetConfig
                     slotProps={{
                         inputLabel: { style: { color: theme.palette.text.primary } }
                     }}
-                    helperText='Generate in Jellyfin: Dashboard > API Keys'
+                    helperText={isPlex
+                        ? 'Your X-Plex-Token. In Plex Web, open Get Info > View XML on any item and copy it from the address bar'
+                        : 'Generate in Jellyfin: Dashboard > API Keys'}
                     rules={{
-                        required: 'API Key is required',
+                        required: `${keyLabel} is required`,
                         validate: (value: string) => {
                             // Allow masked value for existing widgets
                             if (value === '**********') return true;
                             // Require actual value for new widgets or when changed
                             if (!value || value.trim() === '') {
-                                return 'API Key is required';
+                                return `${keyLabel} is required`;
                             }
                             return true;
                         }

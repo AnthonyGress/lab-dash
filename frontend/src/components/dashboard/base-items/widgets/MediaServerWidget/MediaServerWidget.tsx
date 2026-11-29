@@ -1,10 +1,9 @@
 import { ArrowDownward, Movie, MusicNote, Pause, Person, PlayArrow, Schedule, Tv } from '@mui/icons-material';
 import { Box, CardContent, CircularProgress, Typography, useMediaQuery } from '@mui/material';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React from 'react';
 
-import { DashApi } from '../../../../../api/dash-api';
-import { BACKEND_URL, FIFTEEN_MIN_IN_MS } from '../../../../../constants/constants';
-import { DUAL_WIDGET_CONTAINER_HEIGHT } from '../../../../../constants/widget-dimensions';
+import { BACKEND_URL } from '../../../../../constants/constants';
+import { useLiveData } from '../../../../../hooks/useLiveData';
 import { theme } from '../../../../../theme/theme';
 import { WidgetContainer } from '../WidgetContainer';
 
@@ -34,6 +33,8 @@ interface JellyfinSession {
         ImageTags?: {
             Primary?: string;
         };
+        /** Plex artwork, sent along by the server because the browser cannot fetch it without the token */
+        ImageUrl?: string;
     };
 }
 
@@ -141,8 +142,9 @@ const SessionItem: React.FC<SessionItemProps> = ({ session, clientType, config }
     const displayTitle = getDisplayTitle(session.NowPlayingItem);
     const subtitle = session.NowPlayingItem?.Type === 'Episode' ? session.NowPlayingItem.Name : '';
 
-    // Construct image URL for Jellyfin
+    // Construct image URL for Jellyfin; Plex sessions bring their artwork with them
     const getImageUrl = (item: JellyfinSession['NowPlayingItem'], serverConfig: any): string | undefined => {
+        if (item?.ImageUrl) return item.ImageUrl;
         if (!item?.ImageTags?.Primary || !serverConfig?.host) return undefined;
 
         // Strip any existing protocol prefix
@@ -153,6 +155,7 @@ const SessionItem: React.FC<SessionItemProps> = ({ session, clientType, config }
 
         return `${baseUrl}/Items/${item.Id}/Images/Primary?tag=${item.ImageTags.Primary}&maxHeight=80&maxWidth=80&quality=90`;
     };
+    const imageUrl = getImageUrl(session.NowPlayingItem, config);
 
     return (
         <Box sx={{
@@ -181,9 +184,9 @@ const SessionItem: React.FC<SessionItemProps> = ({ session, clientType, config }
                     alignItems: 'center',
                     justifyContent: 'center'
                 }}>
-                    {session.NowPlayingItem?.ImageTags?.Primary ? (
+                    {imageUrl ? (
                         <img
-                            src={getImageUrl(session.NowPlayingItem, config)}
+                            src={imageUrl}
                             alt={displayTitle}
                             style={{
                                 width: '100%',
@@ -300,118 +303,25 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
     onDelete,
     onDuplicate
 }) => {
-    const [sessions, setSessions] = useState<JellyfinSession[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [libraryStats, setLibraryStats] = useState<{
-        tvShows: number;
-        movies: number;
-        isLoading: boolean;
-    }>({
-        tvShows: 0,
-        movies: 0,
-        isLoading: true
-    });
-    const timerRef = useRef<NodeJS.Timeout | null>(null);
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+    const isConfigured = Boolean(id && config?.host && (config?.apiKey || config?._hasApiKey));
 
-    const fetchSessions = useCallback(async () => {
-        if (!id) {
-            setError('Widget ID missing');
-            setIsLoading(false);
-            return;
-        }
-
-        if (!config?.host || (!config?.apiKey && !config?._hasApiKey)) {
-            setError('Server configuration missing');
-            setIsLoading(false);
-            return;
-        }
-
-        try {
-            setIsLoading(true);
-            // Jellyfin and Emby use the same API
-            if (config.clientType === 'jellyfin' || config.clientType === 'emby' || !config.clientType) {
-                const data = await DashApi.getJellyfinSessions(id);
-
-                setSessions(data.sessions || []);
-                setError(null);
-            } else {
-                setError(`${config.clientType} is not yet supported`);
-            }
-        } catch (err) {
-            console.error('Error fetching media server sessions:', err);
-            setError(err instanceof Error ? err.message : 'Unknown error');
-            setSessions([]);
-        } finally {
-            setIsLoading(false);
-        }
-    }, [id, config]);
-
-    const fetchLibraryStats = useCallback(async () => {
-        if (!id) {
-            setLibraryStats(prev => ({ ...prev, isLoading: false }));
-            return;
-        }
-
-        if (!config?.host || (!config?.apiKey && !config?._hasApiKey)) {
-            setLibraryStats(prev => ({ ...prev, isLoading: false }));
-            return;
-        }
-
-        try {
-            setLibraryStats(prev => ({ ...prev, isLoading: true }));
-            // Jellyfin and Emby use the same API
-            if (config.clientType === 'jellyfin' || config.clientType === 'emby' || !config.clientType) {
-                const data = await DashApi.getJellyfinLibraryStats(id);
-                setLibraryStats({
-                    tvShows: data.tvShows || 0,
-                    movies: data.movies || 0,
-                    isLoading: false
-                });
-            } else {
-                setLibraryStats({
-                    tvShows: 0,
-                    movies: 0,
-                    isLoading: false
-                });
-            }
-        } catch (err) {
-            console.error('Error fetching library stats:', err);
-            setLibraryStats({
-                tvShows: 0,
-                movies: 0,
-                isLoading: false
-            });
-        }
-    }, [id, config]);
-
-    useEffect(() => {
-        if (!config?.host || (!config?.apiKey && !config?._hasApiKey)) {
-            setIsLoading(false);
-            return;
-        }
-
-        if (!id) {
-            setIsLoading(false);
-            return;
-        }
-
-        // Initial fetch
-        fetchSessions();
-        fetchLibraryStats();
-
-        // Set up periodic refresh every 2 minutes
-        timerRef.current = setInterval(fetchSessions, 1200000);
-
-        return () => {
-            if (timerRef.current) {
-                clearInterval(timerRef.current);
-            }
-        };
-    }, [config, id, fetchSessions, fetchLibraryStats]);
+    // Who is watching and the library sizes are pushed by the server
+    const { data, error: liveError, loading: isLoading } = useLiveData<{
+        sessions: JellyfinSession[];
+        libraryStats: { tvShows: number; movies: number };
+    }>('media.sessions', id, isConfigured);
+    const sessions = data?.sessions ?? [];
+    const error = data ? null : liveError ?? null;
+    const libraryStats = {
+        tvShows: data?.libraryStats.tvShows ?? 0,
+        movies: data?.libraryStats.movies ?? 0,
+        isLoading: !data
+    };
 
     const clientName = config?.displayName || (config?.clientType === 'plex' ? 'Plex' : config?.clientType === 'emby' ? 'Emby' : 'Jellyfin');
+    // The icon set has no plain plex.svg; the white one is made for dark backgrounds
+    const clientIcon = config?.clientType === 'plex' ? 'plex-white.svg' : config?.clientType === 'emby' ? 'emby.svg' : 'jellyfin.svg';
 
     // Create base URL for media server web UI
     const getBaseUrl = () => {
@@ -421,8 +331,10 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
         const cleanHost = config.host.replace(/^https?:\/\//, '');
         const protocol = config.ssl ? 'https' : 'http';
         const port = config.port ? `:${config.port}` : '';
+        // Plex serves its web app under /web; the root only answers API calls
+        const path = config.clientType === 'plex' ? '/web' : '';
 
-        return `${protocol}://${cleanHost}${port}`;
+        return `${protocol}://${cleanHost}${port}${path}`;
     };
 
     // Handle opening the media server web UI
@@ -457,9 +369,8 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
                 <CardContent sx={{
                     height: '100%',
                     padding: 2,
-                    ...(isMobile ? {} : {
-                        minHeight: DUAL_WIDGET_CONTAINER_HEIGHT.sm
-                    })
+                    minHeight: 0,
+                    boxSizing: 'border-box'
                 }}>
                     <Box
                         sx={{
@@ -473,7 +384,7 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
                         {config?.showLabel !== false && (
                             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', mb: 1 }}>
                                 <img
-                                    src={`${BACKEND_URL}/icons/${config?.clientType === 'plex' ? 'plex.svg' : config?.clientType === 'emby' ? 'emby.svg' : 'jellyfin.svg'}`}
+                                    src={`${BACKEND_URL}/icons/${clientIcon}`}
                                     alt={clientName}
                                     style={{
                                         width: '24px',
@@ -513,9 +424,8 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
                 padding: 2,
                 maxWidth: '100%',
                 width: '100%',
-                ...(isMobile ? {} : {
-                    minHeight: DUAL_WIDGET_CONTAINER_HEIGHT.sm
-                })
+                minHeight: 0,
+                boxSizing: 'border-box'
             }}>
                 <Box sx={{
                     display: 'flex',
@@ -538,7 +448,7 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
                                 onClick={handleOpenWebUI}
                             >
                                 <img
-                                    src={`${BACKEND_URL}/icons/${config?.clientType === 'plex' ? 'plex.svg' : config?.clientType === 'emby' ? 'emby.svg' : 'jellyfin.svg'}`}
+                                    src={`${BACKEND_URL}/icons/${clientIcon}`}
                                     alt={clientName}
                                     style={{
                                         width: '24px',
@@ -569,12 +479,11 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
                                     pt: 1.5,
                                     pb: 1,
                                     overflowY: 'auto',
-                                    height: '225px',
-                                    maxHeight: '225px',
+                                    flex: '1 1 0',
+                                    minHeight: 0,
                                     mb: 1,
                                     width: '100%',
                                     minWidth: '100%',
-                                    flex: '1 1 auto',
                                     border: '1px solid rgba(255,255,255,0.1)',
                                     borderRadius: '4px',
                                     backgroundColor: 'rgba(0,0,0,0.1)',
