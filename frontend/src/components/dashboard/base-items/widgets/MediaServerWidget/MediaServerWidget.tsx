@@ -732,7 +732,8 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
                                                 </Typography>
                                                 {!editMode && (
                                                     <Button
-                                                        variant='text'
+                                                        variant='contained'
+                                                        color='primary'
                                                         onClick={() => handleRestore(user)}
                                                         disabled={restoringId === user.id}
                                                         sx={{ flexShrink: 0, height: 25, minWidth: '64px', fontSize: '0.7rem', color: 'white' }}
