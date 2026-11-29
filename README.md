@@ -131,6 +131,7 @@ echo "SECRET=$(openssl rand -base64 32)" > backend/.env
 npm install
 npm run dev
 ```
+The frontend runs on port 2022 and the backend on 2023. If 2023 is taken, the backend moves to the next free port and the frontend follows it. To start somewhere else: `PORT=3001 npm run dev`.
 
 ### Tests
 Both suites, from the repository root:

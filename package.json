@@ -4,7 +4,7 @@
   "description": "This is an open-source user interface designed to manage your server and homelab",
   "main": "index.js",
   "scripts": {
-    "dev": "concurrently \"cd backend && npm run dev\" \"cd frontend && npm run dev\"",
+    "dev": "node scripts/dev.js",
     "build": "concurrently \"cd backend && npm run build\" \"cd frontend && npm run build\"",
     "test": "npm run test:backend && npm run test:frontend",
     "test:backend": "cd backend && npm test",
