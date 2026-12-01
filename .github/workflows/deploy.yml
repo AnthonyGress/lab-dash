@@ -97,7 +97,13 @@ jobs:
         if: steps.version_check.outputs.versionChanged == 'true'
         run: |
           CURR_TAG="v${{ steps.version_check.outputs.rawVersion }}"
-          gh release create "$CURR_TAG" --title "$CURR_TAG" --notes "Release $CURR_TAG"
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          # The notes of the release are this version's section of CHANGELOG.md
+          if ! node scripts/release-notes.js "$CURR_TAG" > "$NOTES"; then
+            echo "::warning file=CHANGELOG.md::No changelog entry for $CURR_TAG. The release is created with a placeholder instead of notes."
+            echo "Release $CURR_TAG" > "$NOTES"
+          fi
+          gh release create "$CURR_TAG" --title "$CURR_TAG" --notes-file "$NOTES"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

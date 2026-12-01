@@ -138,7 +138,7 @@ export const GroupWidgetItem: React.FC<Props> = ({
         }
 
         // Add health check properties if they exist
-        if (foundItem.healthUrl) {
+        if (foundItem.healthUrl || foundItem.healthCheckType === 'none') {
             dashboardItem.config = {
                 ...dashboardItem.config,
                 healthUrl: foundItem.healthUrl,
@@ -180,7 +180,7 @@ export const GroupWidgetItem: React.FC<Props> = ({
         }
 
         // Add health check properties if they exist
-        if (updatedItem.config?.healthUrl) {
+        if (updatedItem.config?.healthUrl || updatedItem.config?.healthCheckType === 'none') {
             updatedGroupItem.healthUrl = updatedItem.config.healthUrl;
             updatedGroupItem.healthCheckType = updatedItem.config.healthCheckType;
         }
@@ -274,7 +274,7 @@ export const GroupWidgetItem: React.FC<Props> = ({
         }
 
         // Add health check properties if they exist
-        if (draggedItem.healthUrl) {
+        if (draggedItem.healthUrl || draggedItem.healthCheckType === 'none') {
             newAppShortcut.config = {
                 ...newAppShortcut.config,
                 healthUrl: draggedItem.healthUrl,
@@ -387,7 +387,7 @@ export const GroupWidgetItem: React.FC<Props> = ({
                 newGroupItem.port = shortcutItem.config.port;
             }
 
-            if (shortcutItem.config.healthUrl) {
+            if (shortcutItem.config.healthUrl || shortcutItem.config.healthCheckType === 'none') {
                 newGroupItem.healthUrl = shortcutItem.config.healthUrl;
                 newGroupItem.healthCheckType = shortcutItem.config.healthCheckType;
             }
@@ -798,7 +798,7 @@ export const GroupWidgetItem: React.FC<Props> = ({
         }
 
         // Add health check properties if they exist
-        if (groupItem.healthUrl) {
+        if (groupItem.healthUrl || groupItem.healthCheckType === 'none') {
             newDashboardItem.config = {
                 ...newDashboardItem.config,
                 healthUrl: groupItem.healthUrl,

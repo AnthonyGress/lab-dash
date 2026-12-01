@@ -1,10 +1,12 @@
+import { HealthCheckType } from '../../../types';
+
 export type FormValues = {
     shortcutName?: string;
     pageName?: string;
     itemType: string;
     url?: string;
     healthUrl?: string;
-    healthCheckType?: 'http' | 'ping';
+    healthCheckType?: HealthCheckType;
     icon?: { path: string; name: string; source?: string } | null;
     showLabel?: boolean;
     widgetType?: string;

@@ -5,12 +5,14 @@ import { CheckboxElement, SelectElement, TextFieldElement } from 'react-hook-for
 
 import { COLORS } from '../../../theme/styles';
 import { theme } from '../../../theme/theme';
+import { HealthCheckType } from '../../../types';
 import { FormValues } from '../AddEditForm/types';
 import { IconSearch } from '../IconSearch';
 
 const HEALTH_CHECK_TYPES = [
     { id: 'http', label: 'HTTP Request' },
-    { id: 'ping', label: 'Ping Host' }
+    { id: 'ping', label: 'Ping Host' },
+    { id: 'none', label: 'Disabled' }
 ];
 
 interface AppShortcutConfigProps {
@@ -21,10 +23,13 @@ interface AppShortcutConfigProps {
 export const AppShortcutConfig = ({ formContext, onCustomIconSelect }: AppShortcutConfigProps) => {
     const [editingWolShortcut, setEditingWolShortcut] = useState(false);
     const [previousHealthUrl, setPreviousHealthUrl] = useState('');
-    const [previousHealthCheckType, setPreviousHealthCheckType] = useState<'http' | 'ping'>('http');
+    const [previousHealthCheckType, setPreviousHealthCheckType] = useState<HealthCheckType>('http');
     const isWol = formContext.watch('isWol', false);
-    const healthUrl = formContext.watch('healthUrl', '');
-    const healthCheckType = formContext.watch('healthCheckType', 'http') as 'http' | 'ping';
+    const healthCheckType = formContext.watch('healthCheckType', 'http') as HealthCheckType;
+    const healthCheckDisabled = healthCheckType === 'none';
+    const savedHealthUrl = formContext.watch('healthUrl', '');
+    // A health URL typed before the check was disabled stays in the form, but no longer counts
+    const healthUrl = healthCheckDisabled ? '' : savedHealthUrl;
 
     // Clear URL validation errors when health URL is provided
     useEffect(() => {
@@ -56,17 +61,17 @@ export const AppShortcutConfig = ({ formContext, onCustomIconSelect }: AppShortc
     useEffect(() => {
         if (isWol) {
             // When switching to WOL mode, store current health URL and type
-            setPreviousHealthUrl(healthUrl || '');
+            setPreviousHealthUrl(savedHealthUrl || '');
             setPreviousHealthCheckType(healthCheckType);
             // Clear the health URL and type in the form
             formContext.setValue('healthUrl', '');
-            formContext.setValue('healthCheckType', 'http' as 'http' | 'ping');
+            formContext.setValue('healthCheckType', 'http');
         } else if (editingWolShortcut && !isWol) {
             // When switching back from WOL mode, restore previous health URL and type
             formContext.setValue('healthUrl', previousHealthUrl);
             formContext.setValue('healthCheckType', previousHealthCheckType);
         }
-    }, [isWol, editingWolShortcut, healthUrl, healthCheckType, formContext, previousHealthUrl, previousHealthCheckType]);
+    }, [isWol, editingWolShortcut, savedHealthUrl, healthCheckType, formContext, previousHealthUrl, previousHealthCheckType]);
 
     return (
         <>
@@ -192,41 +197,43 @@ export const AppShortcutConfig = ({ formContext, onCustomIconSelect }: AppShortc
                             }}
                         />
                     </Grid>
-                    <Grid>
-                        <TextFieldElement
-                            name='healthUrl'
-                            label={healthCheckType === 'http' ? 'Health Check URL' : 'Hostname or IP Address'}
-                            helperText={'Optional'}
-                            variant='outlined'
-                            sx={{
-                                width: '100%',
-                                '& .MuiOutlinedInput-root': {
-                                    '& fieldset': {
-                                        borderColor: 'text.primary',
+                    {!healthCheckDisabled && (
+                        <Grid>
+                            <TextFieldElement
+                                name='healthUrl'
+                                label={healthCheckType === 'http' ? 'Health Check URL' : 'Hostname or IP Address'}
+                                helperText={'Optional'}
+                                variant='outlined'
+                                sx={{
+                                    width: '100%',
+                                    '& .MuiOutlinedInput-root': {
+                                        '& fieldset': {
+                                            borderColor: 'text.primary',
+                                        },
+                                        '&:hover fieldset': { borderColor: 'primary.main' },
+                                        '&.Mui-focused fieldset': { borderColor: 'primary.main', },
                                     },
-                                    '&:hover fieldset': { borderColor: 'primary.main' },
-                                    '&.Mui-focused fieldset': { borderColor: 'primary.main', },
-                                },
-                            }}
-                            rules={{
-                                validate: (value) => {
-                                    if (!value) return true;
-                                    if (healthCheckType === 'http') {
-                                        return value.includes('://') || 'Invalid URL. Ex: "http://192.168.x.x/health"';
-                                    }
-                                    return true; // No validation for ping hostnames
-                                },
-                            }}
-                            autoComplete='off'
-                            slotProps={{
-                                inputLabel: { style: { color: theme.palette.text.primary } },
-                                formHelperText: { sx: {
-                                    whiteSpace: 'normal',
-                                    maxWidth: '16vw',
-                                } }
-                            }}
-                        />
-                    </Grid>
+                                }}
+                                rules={{
+                                    validate: (value) => {
+                                        if (!value) return true;
+                                        if (healthCheckType === 'http') {
+                                            return value.includes('://') || 'Invalid URL. Ex: "http://192.168.x.x/health"';
+                                        }
+                                        return true; // No validation for ping hostnames
+                                    },
+                                }}
+                                autoComplete='off'
+                                slotProps={{
+                                    inputLabel: { style: { color: theme.palette.text.primary } },
+                                    formHelperText: { sx: {
+                                        whiteSpace: 'normal',
+                                        maxWidth: '16vw',
+                                    } }
+                                }}
+                            />
+                        </Grid>
+                    )}
                 </>
             )}
 

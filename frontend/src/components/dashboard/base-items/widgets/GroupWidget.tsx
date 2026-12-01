@@ -180,7 +180,7 @@ const GroupShortcut: React.FC<GroupShortcutProps> = ({
                     onDelete={handleDelete}
                     onDuplicate={handleDuplicate}
                     url={item.healthUrl || item.url}
-                    healthCheckType={item.healthCheckType === 'ping' ? 'ping' : 'http'}
+                    healthCheckType={item.healthCheckType === 'ping' || item.healthCheckType === 'none' ? item.healthCheckType : 'http'}
                     groupItem
                 >
                     <AppShortcut

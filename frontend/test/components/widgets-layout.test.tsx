@@ -54,6 +54,38 @@ describe('system monitor widget', () => {
         expect(screen.getByText(/Connected/)).toBeTruthy();
     });
 
+    it('shows the AMD graphics card in the gauges and the system information', () => {
+        const gpu = { vendor: 'AMD', usage: 37.4, temperature: 61.5, memoryTemperature: 58, fanSpeed: 1340, vramUsed: 2 * GiB, vramTotal: 16 * GiB };
+        setLive('system.metrics', 'sys-gpu', { data: { ...metrics, gpu } });
+        renderWithProviders(<SystemMonitorWidget id='sys-gpu' config={{ temperatureUnit: 'celsius', gauges: ['gpu', 'gputemp', 'none'] }} />);
+
+        expect(screen.getAllByText('GPU')).toHaveLength(2);
+        expect(screen.getByText('37%')).toBeTruthy();
+        expect(screen.getByText('62°C')).toBeTruthy();
+
+        fireEvent.click(screen.getAllByRole('button')[0]);
+        const line = (label: string) => screen.getByText(label).parentElement?.textContent;
+        expect(line('GPU:')).toBe('GPU: AMD');
+        expect(line('GPU Usage:')).toBe('GPU Usage: 37%');
+        expect(line('GPU Temperature:')).toBe('GPU Temperature: 62°C');
+        expect(line('VRAM Temperature:')).toBe('VRAM Temperature: 58°C');
+        expect(line('VRAM Usage:')).toBe('VRAM Usage: 2 GB / 16 GB');
+        expect(line('GPU Fan:')).toBe('GPU Fan: 1340 RPM');
+    });
+
+    it('shows empty GPU gauges and no GPU details on a host without an AMD graphics card', () => {
+        setLive('system.metrics', 'sys-no-gpu', { data: { ...metrics, gpu: null } });
+        renderWithProviders(<SystemMonitorWidget id='sys-no-gpu' config={{ gauges: ['gpu', 'gputemp', 'none'] }} />);
+
+        expect(screen.getByText('0%')).toBeTruthy();
+        expect(screen.getByText('0°F')).toBeTruthy();
+
+        fireEvent.click(screen.getAllByRole('button')[0]);
+        expect(screen.getByText('System Information')).toBeTruthy();
+        expect(screen.queryByText('GPU:')).toBeNull();
+        expect(screen.queryByText('GPU Fan:')).toBeNull();
+    });
+
     it('respects celsius and the hidden sections', () => {
         setLive('system.metrics', 'sys-celsius', { data: metrics });
         renderWithProviders(

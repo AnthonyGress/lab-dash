@@ -57,6 +57,9 @@ export type DashboardGridPlacement = {
     rects: Partial<Record<GridBreakpoint, GridRect>>;
 };
 
+/** How a shortcut's online dot is checked. 'none' turns the check off. */
+export type HealthCheckType = 'http' | 'ping' | 'none';
+
 export type NewItem = {
     name?: string;
     icon?: { path: string; name: string; source?: string };

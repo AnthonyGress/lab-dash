@@ -18,7 +18,7 @@ import { convertSecondsToUptime, formatBytes } from '../../../../../utils/utils'
 import { CenteredModal } from '../../../../modals/CenteredModal';
 
 // Gauge types for configuration
-export type GaugeType = 'cpu' | 'temp' | 'ram' | 'network' | 'none';
+export type GaugeType = 'cpu' | 'temp' | 'ram' | 'network' | 'gpu' | 'gputemp' | 'none';
 
 interface SystemMonitorWidgetProps {
     config?: {
@@ -246,6 +246,20 @@ export const SystemMonitorWidget = ({ config, editMode, id }: SystemMonitorWidge
                 value={memoryInformation}
                 isDualWidget={isDualWidget}
             />;
+        case 'gpu':
+            return <GaugeWidget
+                title='GPU'
+                value={systemInformation?.gpu?.usage ? Math.round(systemInformation.gpu.usage) : 0}
+                isDualWidget={isDualWidget}
+            />;
+        case 'gputemp':
+            return <GaugeWidget
+                title='GPU'
+                value={systemInformation?.gpu?.temperature ? formatTemperature(systemInformation.gpu.temperature) : 0}
+                temperature
+                isFahrenheit={isFahrenheit}
+                isDualWidget={isDualWidget}
+            />;
         case 'network':
             return (
                 <Box position='relative'>
@@ -437,6 +451,10 @@ export const SystemMonitorWidget = ({ config, editMode, id }: SystemMonitorWidge
         mt: isDualWidget ? -2 : -1 // Less top margin in dual widget
     };
 
+    // The AMD graphics card of the host, when it has one
+    const gpu = systemInformation?.gpu;
+    const temperatureSuffix = `°${isFahrenheit ? 'F' : 'C'}`;
+
     // Set gap between gauges based on dual widget status and screen size
     const gapSize = isDualWidget
         ? (isMobile ? 0.5 : 1)  // Smaller gap in dual widget, especially on mobile
@@ -622,6 +640,16 @@ export const SystemMonitorWidget = ({ config, editMode, id }: SystemMonitorWidge
                             <Typography><b>Kernel:</b> {systemInformation?.system?.kernel}</Typography>
                             <Typography><b>Uptime:</b> {convertSecondsToUptime(systemInformation?.system?.uptime)}</Typography>
                             <Typography><b>CPU Temperature:</b> {systemInformation?.cpu?.main ? formatTemperature(systemInformation?.cpu?.main) : 0}°{isFahrenheit ? 'F' : 'C'}</Typography>
+                            {gpu && (
+                                <>
+                                    <Typography><b>GPU:</b> {gpu.vendor}</Typography>
+                                    {gpu.usage != null && <Typography><b>GPU Usage:</b> {Math.round(gpu.usage)}%</Typography>}
+                                    {gpu.temperature != null && <Typography><b>GPU Temperature:</b> {formatTemperature(gpu.temperature)}{temperatureSuffix}</Typography>}
+                                    {gpu.memoryTemperature != null && <Typography><b>VRAM Temperature:</b> {formatTemperature(gpu.memoryTemperature)}{temperatureSuffix}</Typography>}
+                                    {gpu.vramUsed != null && gpu.vramTotal != null && <Typography><b>VRAM Usage:</b> {formatBytes(gpu.vramUsed)} / {formatBytes(gpu.vramTotal)}</Typography>}
+                                    {gpu.fanSpeed != null && <Typography><b>GPU Fan:</b> {gpu.fanSpeed} RPM</Typography>}
+                                </>
+                            )}
                             <Typography><b>Internet Status:</b> {internetStatus === 'online' ? 'Connected' : internetStatus === 'offline' ? 'Disconnected' : '⏳ Checking...'}</Typography>
                             <Typography><b>Disk Mount:</b> {diskInformation?.mount}</Typography>
                             <Typography><b>Disk Usage:</b> {`${diskInformation?.usedPercentage?.toFixed(0)}%`}</Typography>

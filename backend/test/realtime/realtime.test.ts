@@ -469,7 +469,14 @@ describe('built-in topics', () => {
             config.layout.desktop.push(
                 { id: 'up', label: '', type: 'app-shortcut', url: `${stubUrl}/up`, config: {} },
                 { id: 'down', label: '', type: 'app-shortcut', url: 'http://ignored.test/', config: { healthUrl: `${stubUrl}/down` } },
-                { id: 'no-target', label: '', type: 'app-shortcut', config: {} }
+                { id: 'no-target', label: '', type: 'app-shortcut', config: {} },
+                { id: 'disabled', label: '', type: 'app-shortcut', url: `${stubUrl}/up`, config: { healthCheckType: 'none' } },
+                {
+                    id: 'health-group',
+                    label: '',
+                    type: 'group-widget',
+                    config: { items: [{ id: 'disabled-in-group', url: `${stubUrl}/up`, healthCheckType: 'none' }] }
+                }
             );
         });
 
@@ -479,6 +486,9 @@ describe('built-in topics', () => {
         assert.deepEqual(await read('up'), { status: 'online' });
         assert.deepEqual(await read('down'), { status: 'offline' });
         assert.throws(() => registry.resolveTopic('service.health', undefined, 'no-target'), /no valid health check target/);
+        // A shortcut with the check turned off is never contacted, on the dashboard or in a group
+        assert.throws(() => registry.resolveTopic('service.health', undefined, 'disabled'), /Health check is disabled/);
+        assert.throws(() => registry.resolveTopic('service.health', undefined, 'disabled-in-group'), /Health check is disabled/);
         assert.throws(() => registry.resolveTopic('service.health', undefined, 'admin-radarr'), /Item not found/);
         assert.throws(() => registry.resolveTopic('system.metrics', undefined, 'up'), /Item not found/);
         stub.close();

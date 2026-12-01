@@ -555,8 +555,14 @@ export const AddEditForm = ({ handleClose, existingItem, onSubmit }: Props) => {
                 };
             }
 
-            // Add health URL if provided
-            if (data.healthUrl) {
+            if (data.healthCheckType === 'none') {
+                // Health check turned off: no target is kept and the shortcut shows no status dot
+                config = {
+                    ...config,
+                    healthCheckType: 'none'
+                };
+            } else if (data.healthUrl) {
+                // Add health URL if provided
                 config = {
                     ...config,
                     healthUrl: data.healthUrl,

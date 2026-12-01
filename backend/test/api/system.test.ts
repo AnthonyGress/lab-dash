@@ -73,9 +73,12 @@ describe('system information', () => {
 
         assert.equal(response.status, 200);
         const body = await response.json();
-        assert.deepEqual(Object.keys(body).sort(), ['cpu', 'disk', 'memory', 'network', 'networkInterfaces', 'system']);
+        assert.deepEqual(Object.keys(body).sort(), ['cpu', 'disk', 'gpu', 'memory', 'network', 'networkInterfaces', 'system']);
         assert.equal(typeof body.cpu.currentLoad, 'number');
         assert.equal(typeof body.system.platform, 'string');
+        assert.equal(typeof body.system.distro, 'string');
+        // Null on a machine without an AMD graphics card
+        assert.ok(body.gpu === null || body.gpu.vendor === 'AMD');
         assert.equal(typeof body.system.uptime, 'number');
         assert.ok(Array.isArray(body.disk));
         assert.ok(Array.isArray(body.networkInterfaces));

@@ -218,6 +218,20 @@ describe('SystemMonitorWidgetConfig', () => {
         expect(screen.queryByRole('combobox', { name: /IP Display Type/ })).toBeNull();
     });
 
+    it('offers the GPU gauges next to the others', async () => {
+        const { form } = renderInForm((ctx) => <SystemMonitorWidgetConfig formContext={ctx} />, {
+            defaultValues: { temperatureUnit: 'fahrenheit', gauge1: 'cpu', gauge2: 'temp', gauge3: 'ram' }
+        });
+
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: /Left Gauge/ }));
+        expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+            'CPU Usage', 'CPU Temperature', 'RAM Usage', 'Network', 'GPU Usage (AMD)', 'GPU Temperature (AMD)', 'None'
+        ]);
+        fireEvent.click(screen.getByRole('option', { name: 'GPU Usage (AMD)' }));
+
+        await waitFor(() => expect(form().getValues('gauge1')).toBe('gpu'));
+    });
+
     it('offers the host network interfaces once a network gauge is chosen', async () => {
         vi.mocked(DashApi.getSystemInformation).mockResolvedValue({
             networkInterfaces: [{ iface: 'eth0' }, { iface: 'wlan0' }],

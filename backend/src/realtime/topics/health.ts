@@ -19,7 +19,11 @@ export const registerHealthTopics = (registry: Registry): void => {
         // Group children keep these fields on the item itself
         const item = resolveItem(principal, itemId, 'any') as Record<string, any>;
         const target = item.config?.healthUrl || item.healthUrl || item.url;
-        const type: HealthCheckType = (item.config?.healthCheckType || item.healthCheckType) === 'ping' ? 'ping' : 'http';
+        const savedType = item.config?.healthCheckType || item.healthCheckType;
+        if (savedType === 'none') {
+            throw new RealtimeError('BAD_REQUEST', 'Health check is disabled for this item');
+        }
+        const type: HealthCheckType = savedType === 'ping' ? 'ping' : 'http';
 
         if (typeof target !== 'string' || !target || (type === 'http' && !isHttpUrl(target))) {
             throw new RealtimeError('BAD_REQUEST', 'Item has no valid health check target');

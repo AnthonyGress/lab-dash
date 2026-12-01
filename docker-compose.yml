@@ -11,6 +11,7 @@ services:
       # Lab Dash does not start with this placeholder. Run `openssl rand -base64 32` to generate a key
     volumes:
       - /sys:/sys:ro
+      - /etc/os-release:/host/etc/os-release:ro # shows the host's OS in System Monitor instead of the container's
       - /docker/lab-dash/config:/config
       - /docker/lab-dash/uploads:/app/public/uploads
     restart: unless-stopped

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { UseFormReturn } from 'react-hook-form';
 
 import { FormValues } from './types';
-import { DashboardItem, DOWNLOAD_CLIENT_TYPE, ITEM_TYPE } from '../../../types';
+import { DashboardItem, DOWNLOAD_CLIENT_TYPE, HealthCheckType, ITEM_TYPE } from '../../../types';
 
 type UseExistingItemProps = {
     existingItem?: DashboardItem | null;
@@ -153,7 +153,7 @@ export const useExistingItem = ({ existingItem, formContext, setCustomIconFile }
             broadcastAddress: existingItem?.config?.broadcastAddress || '',
             port: existingItem?.config?.port || '',
             healthUrl: healthUrl,
-            healthCheckType: (existingItem?.config?.healthCheckType || 'http') as 'http' | 'ping',
+            healthCheckType: (existingItem?.config?.healthCheckType || 'http') as HealthCheckType,
             // Add maxItems for group widget
             maxItems: maxItems,
             // Download client config

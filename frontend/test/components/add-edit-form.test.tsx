@@ -311,6 +311,42 @@ describe('AddEditForm', () => {
         expect(context.addItem).not.toHaveBeenCalled();
     });
 
+    it('saves a shortcut with its health check disabled and drops the health URL', async () => {
+        const existing = makeItem(ITEM_TYPE.APP_SHORTCUT, {
+            id: 'plex',
+            label: 'Plex',
+            url: 'http://plex.local',
+            icon: { path: 'plex.png', name: 'Plex' },
+            config: { healthUrl: 'http://plex.local/health', healthCheckType: 'http' }
+        });
+        const { context } = renderForm({ existingItem: existing });
+        await waitFor(() => expect(input('Health Check URL').value).toBe('http://plex.local/health'));
+
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: /Health Check Type/ }));
+        fireEvent.click(screen.getByRole('option', { name: 'Disabled' }));
+        await waitFor(() => expect(screen.queryByLabelText('Health Check URL')).toBeNull());
+        fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+
+        await waitFor(() => expect(context.updateItem).toHaveBeenCalledWith('plex', expect.objectContaining({
+            url: 'http://plex.local',
+            config: { healthCheckType: 'none' }
+        })));
+    });
+
+    it('opens a shortcut whose health check is disabled without a health check target', async () => {
+        const existing = makeItem(ITEM_TYPE.APP_SHORTCUT, {
+            id: 'plex',
+            label: 'Plex',
+            url: 'http://plex.local',
+            icon: { path: 'plex.png', name: 'Plex' },
+            config: { healthCheckType: 'none' }
+        });
+        renderForm({ existingItem: existing });
+
+        await waitFor(() => expect(screen.getByRole('combobox', { name: /Health Check Type/ }).textContent).toBe('Disabled'));
+        expect(screen.queryByLabelText('Health Check URL')).toBeNull();
+    });
+
     it('edits a page through the onSubmit callback instead of the context', async () => {
         const onSubmit = vi.fn();
         const existing: DashboardItem = { id: 'media-page', type: ITEM_TYPE.PAGE, label: 'Media', adminOnly: false };

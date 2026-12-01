@@ -111,6 +111,17 @@ export const WIDGET_OPTIONS = [
     }
 ];
 
+/** What each of the three gauges of the system monitor can show */
+export const SYSTEM_MONITOR_GAUGE_OPTIONS = [
+    { id: 'cpu', label: 'CPU Usage' },
+    { id: 'temp', label: 'CPU Temperature' },
+    { id: 'ram', label: 'RAM Usage' },
+    { id: 'network', label: 'Network' },
+    { id: 'gpu', label: 'GPU Usage (AMD)' },
+    { id: 'gputemp', label: 'GPU Temperature (AMD)' },
+    { id: 'none', label: 'None' }
+];
+
 export const ITEM_TYPE_OPTIONS = [
     {
         id: ITEM_TYPE.APP_SHORTCUT,

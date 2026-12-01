@@ -8,19 +8,12 @@ import { useIsMobile } from '../../../hooks/useIsMobile';
 import { COLORS } from '../../../theme/styles';
 import { theme } from '../../../theme/theme';
 import { ITEM_TYPE } from '../../../types';
+import { SYSTEM_MONITOR_GAUGE_OPTIONS } from '../AddEditForm/constants';
 import { FormValues } from '../AddEditForm/types';
 
 const TEMPERATURE_UNIT_OPTIONS = [
     { id: 'fahrenheit', label: 'Fahrenheit (°F)' },
     { id: 'celsius', label: 'Celsius (°C)' }
-];
-
-const SYSTEM_MONITOR_GAUGE_OPTIONS = [
-    { id: 'cpu', label: 'CPU Usage' },
-    { id: 'temp', label: 'CPU Temperature' },
-    { id: 'ram', label: 'RAM Usage' },
-    { id: 'network', label: 'Network' },
-    { id: 'none', label: 'None' }
 ];
 
 interface SystemMonitorWidgetConfigProps {

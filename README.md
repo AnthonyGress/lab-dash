@@ -1,6 +1,8 @@
 # Lab Dash
 This is an open-source user interface designed to be your internally hosted homepage for your homelab/server. 
 
+[![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white)](https://discord.zen-labs.org)
+
 <img width="1912" alt="Screenshot 2025-05-08 at 8 58 34 PM" src="https://github.com/user-attachments/assets/55ae6a22-33e3-40ab-b1e2-a8deeaa5239b" />
 
 
@@ -44,6 +46,7 @@ services:
         # Lab Dash does not start with this placeholder. Run `openssl rand -base64 32` to generate a key
       volumes:
         - /sys:/sys:ro
+        - /etc/os-release:/host/etc/os-release:ro # shows the host's OS in System Monitor instead of the container's
         - /docker/lab-dash/config:/config
         - /docker/lab-dash/uploads:/app/public/uploads
         - /var/run/docker.sock:/var/run/docker.sock
@@ -100,6 +103,13 @@ location / {
 }
 ```
 
+## System Monitor
+- **Host OS**: Lab Dash runs in a container, so the OS it sees is the container's own (Debian). To show the OS of your server in the System Information dialog, it reads the host's `/etc/os-release`, mounted at `/host/etc/os-release` as in the compose file above. Without that mount it asks Docker through `/var/run/docker.sock`. If neither is mounted, the container's OS is shown.
+- **AMD GPU**: the *GPU Usage* and *GPU Temperature* gauges, and the VRAM temperature, VRAM usage and fan speed in the System Information dialog, are read from the `amdgpu` driver through the `/sys` mount. Nothing else has to be set up. Graphics cards from other vendors are not supported yet.
+
+## App shortcut health checks
+A shortcut with an `http(s)` URL shows a dot for whether its service answers. Lab Dash requests the shortcut's URL, or the health check URL or ping host you set instead. To turn the check off for a shortcut, edit it and set **Health Check Type** to **Disabled**: the dot is hidden and Lab Dash no longer contacts the service.
+
 ## Disabling a media server user for a while
 On a Jellyfin or Emby widget, an admin can open the ⋮ menu of a session and disable the user behind it for 1 hour, 6 hours, 12 hours, 1 day or 1 week.
 
@@ -140,10 +150,13 @@ npm test
 ```
 One side at a time with `npm run test:backend` or `npm run test:frontend`. Each package also has `npm run test:watch`.
 
-- `backend/test/` uses the Node test runner. `unit/` covers crypto, the config store, request tracking, poller naming, the certificate setting and file helpers, `api/` every HTTP route (auth, config, notes, uploads, app icons, system, health, timezone, rate limits), the access rules and the origin check, `realtime/` the WebSocket gateway and poller hub, and `integrations/` each service family (Sonarr/Radarr, Jellyfin/Plex/Jellyseerr, DNS blockers, download clients) against fake servers. `helpers/` holds the shared fixture config, HTTP and session helpers. Tests never touch the real config, users or uploads: the fixture points them at a temp folder.
+- `backend/test/` uses the Node test runner. `unit/` covers crypto, the config store, request tracking, poller naming, the certificate setting, file helpers, the AMD GPU reader and host OS detection, `api/` every HTTP route (auth, config, notes, uploads, app icons, system, health, timezone, rate limits), the access rules and the origin check, `realtime/` the WebSocket gateway and poller hub, and `integrations/` each service family (Sonarr/Radarr, Jellyfin/Plex/Jellyseerr, DNS blockers, download clients) against fake servers. `helpers/` holds the shared fixture config, HTTP and session helpers. Tests never touch the real config, users or uploads: the fixture points them at a temp folder.
 - `frontend/test/` uses Vitest with two projects. `unit/`, `realtime/` and `hooks/` run in Node (the dashboard grid, utilities, the shared socket client, the live-data hook). `components/` renders every React component in jsdom with the API and the socket replaced (`test/components/setup.ts`) and the app's providers around it (`test/components/render.tsx`). `npx vitest run --project components` runs just those.
 
 The deploy workflows run both suites before the Docker image is built, and pull requests run them in `quality-check`.
+
+### Changelog
+Note what you change in [CHANGELOG.md](CHANGELOG.md), under the heading of the version in `package.json`. When `main` is deployed, that section becomes the notes of the version's GitHub release, which the app shows under Release Notes. `npm run release:notes` prints what will be published.
 
 # Updating
 ### Portainer
@@ -167,6 +180,9 @@ The deploy workflows run both suites before the Docker image is built, and pull 
 - Logins and changes are only accepted from the dashboard's own pages, and other websites can no longer read the API with your login. Access by IP address or through a reverse proxy that passes the host name on works as before. If logging in or saving answers `403` behind a proxy, see [Using a reverse proxy](#using-a-reverse-proxy).
 - The backend routes that passed requests through to your services (`/api/radarr`, `/api/sonarr`, `/api/jellyfin`, `/api/jellyseerr`, `/api/qbittorrent`, `/api/deluge`, `/api/transmission`, `/api/sabnzbd`, `/api/nzbget`, `/api/pihole`, `/api/adguard`, `/api/weather`) and the `/api/health?url=` checker were removed. Several of them worked without logging in. Scripts that called them will get a 404.
 - Visitors who are not logged in can still see widgets that are not marked admin-only, but only an admin can act on them: pausing downloads, removing queue items, disabling DNS blocking, creating or approving media requests.
+
+# Community
+Questions, ideas or want to show off your dashboard? Join the [Lab Dash Discord](https://discord.zen-labs.org).
 
 # Contributing
 Contributions to Lab Dash are welcome! Please follow these guidelines:

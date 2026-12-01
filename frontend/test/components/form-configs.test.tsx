@@ -94,6 +94,26 @@ describe('AppShortcutConfig', () => {
         expect(await screen.findByLabelText('Hostname or IP Address')).toBeTruthy();
         expect(screen.queryByLabelText('Health Check URL')).toBeNull();
     });
+
+    it('hides the health check target when the check is disabled and brings it back with its value', async () => {
+        const { form } = renderInForm((ctx) => <AppShortcutConfig formContext={ctx} onCustomIconSelect={() => undefined} />, {
+            defaultValues: { healthCheckType: 'http', healthUrl: 'http://nas.local/health' }
+        });
+        // A shortcut that only has a health URL does not need a URL of its own
+        expect(input(/^URL/).required).toBe(false);
+
+        pickOption(/Health Check Type/, 'Disabled');
+
+        await waitFor(() => expect(screen.queryByLabelText('Health Check URL')).toBeNull());
+        expect(screen.queryByLabelText('Hostname or IP Address')).toBeNull();
+        expect(form().getValues('healthCheckType')).toBe('none');
+        // Without a health check the shortcut has to link somewhere
+        expect(input(/^URL/).required).toBe(true);
+
+        pickOption(/Health Check Type/, 'HTTP Request');
+
+        expect((await screen.findByLabelText('Health Check URL') as HTMLInputElement).value).toBe('http://nas.local/health');
+    });
 });
 
 describe('DateTimeWidgetConfig', () => {

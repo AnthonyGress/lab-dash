@@ -4,20 +4,23 @@ import { Box, Tooltip } from '@mui/material';
 import React from 'react';
 
 import { useServiceStatus } from '../../../../hooks/useServiceStatus';
+import { HealthCheckType } from '../../../../types';
 import { isValidHttpUrl } from '../../../../utils/utils';
 
 type StatusIndicatorProps = {
     itemId?: string;
     url?: string;
-    healthCheckType?: 'http' | 'ping';
+    healthCheckType?: HealthCheckType;
 };
 
 export const StatusIndicator: React.FC<StatusIndicatorProps> = ({ itemId, url, healthCheckType = 'http' }) => {
+    const isDisabled = healthCheckType === 'none';
     // For ping type, we don't need to validate the URL format
     const isPingType = healthCheckType === 'ping';
     const isValidUrl = isPingType || (url && isValidHttpUrl(url));
 
-    const isOnline = useServiceStatus(isValidUrl ? itemId : null);
+    // Without an item ID nothing is subscribed, so the server runs no check either
+    const isOnline = useServiceStatus(isValidUrl && !isDisabled ? itemId : null);
 
     let dotColor = 'gray';
     let tooltipText = 'Unknown';
@@ -30,7 +33,7 @@ export const StatusIndicator: React.FC<StatusIndicatorProps> = ({ itemId, url, h
         tooltipText = 'Offline';
     }
 
-    if (!url || (!isPingType && !isValidHttpUrl(url))) return null;
+    if (isDisabled || !url || (!isPingType && !isValidHttpUrl(url))) return null;
 
     return (
         <Tooltip title={tooltipText} arrow placement='top' slotProps={{
