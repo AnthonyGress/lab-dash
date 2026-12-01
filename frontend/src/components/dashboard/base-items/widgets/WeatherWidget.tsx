@@ -1,5 +1,5 @@
 import { ErrorOutline } from '@mui/icons-material';
-import { Box, Button, Card, CardContent, CircularProgress, Grid2 as Grid, Skeleton, Tooltip, Typography, useMediaQuery } from '@mui/material';
+import { Box, Button, Card, CardContent, Grid2 as Grid, Skeleton, Tooltip, Typography, useMediaQuery } from '@mui/material';
 import React, { useEffect, useState } from 'react';
 import { BsCloudLightningRainFill } from 'react-icons/bs';
 import { BsCloudSunFill } from 'react-icons/bs';
@@ -11,6 +11,8 @@ import { BsCloudHaze2Fill } from 'react-icons/bs';
 import { BsSunFill } from 'react-icons/bs';
 import { BsGeoAltFill } from 'react-icons/bs';
 
+import { loadingProps } from './loadingProps';
+import { TextSkeleton } from './WidgetSkeletons';
 import { useLiveData } from '../../../../hooks/useLiveData';
 import { realtime } from '../../../../realtime/socket';
 import { COLORS, styles } from '../../../../theme/styles';
@@ -68,6 +70,9 @@ const weatherDescriptions: Record<number, { description: string; icon: JSX.Eleme
     85: { description: 'Snow showers', icon: <BsCloudSnowFill style={{ fontSize: '2.4rem' }}/> },
     95: { description: 'Thunderstorm', icon: <BsCloudLightningRainFill style={{ fontSize: '2.4rem' }}/> },
 };
+
+// As large as the weather icons, and inline like them so the line around it is as tall as theirs
+const iconSkeletonSx = { display: 'inline-block', width: '2.4rem', height: '2.4rem' };
 
 export const WeatherWidget: React.FC<WeatherWidgetProps> = ({ config, id }) => {
     const [forecastDays, setForecastDays] = useState(5);
@@ -308,19 +313,25 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({ config, id }) => {
             pb: 0
         }}>
             {isLoading ? (
-                <Box
-                    sx={{
-                        width: '100%',
-                        height: '100%',
-                        aspectRatio: '16/9',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        minHeight: { xs: 120, sm: 120, md: 120 },
-                    }}
-                >
-                    <CircularProgress />
-                </Box>
+                // Same rows as the forecast below; the location comes from the settings, so it is already known
+                <Grid sx={{ width: '100%' }} {...loadingProps}>
+                    {renderLocationName()}
+                    <Box mt={locationName ? 3 : 0.5} mb={1}>
+                        <Box sx={styles.center}>
+                            <Box><Skeleton variant='rounded' sx={iconSkeletonSx} /></Box>
+                            <TextSkeleton width='3.5ch' fontSize='1.4rem' lineHeight={1.5} sx={{ ml: 1 }} />
+                        </Box>
+                    </Box>
+                    <Grid container gap={{ xs: 3, sm: 3, md: 3.5, lg: 4.5, xl: 5.5 }} sx={{ px: 1, mt: 0, justifyContent: 'center' }}>
+                        {forecastDays > 1 && Array.from({ length: forecastDays }, (_, index) => (
+                            <Grid key={index} sx={{ ...styles.vcenter, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                                <TextSkeleton width='3ch' fontSize='1rem' lineHeight={1} sx={{ mb: 0.5 }} />
+                                <Box sx={{ mt: -0.25 }}><Skeleton variant='rounded' sx={iconSkeletonSx} /></Box>
+                                <TextSkeleton width='4ch' fontSize='1rem' lineHeight={1.1} sx={{ mt: -0.5 }} />
+                            </Grid>
+                        ))}
+                    </Grid>
+                </Grid>
             ) : weatherData ? (
                 <Grid sx={{ width: '100%' }}>
                     {/* Location Name */}

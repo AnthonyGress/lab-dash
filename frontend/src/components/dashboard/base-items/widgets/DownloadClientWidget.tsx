@@ -2,6 +2,7 @@ import { ArrowDownward, ArrowUpward, CheckCircle, Delete, Download, MoreVert, Pa
 import { Box, Button, CardContent, CircularProgress, Grid, IconButton, LinearProgress, Link, Menu, MenuItem, TextField, Tooltip, Typography, useMediaQuery } from '@mui/material';
 import React, { useState } from 'react';
 
+import { ListWidgetSkeleton, TransferRowSkeleton } from './WidgetSkeletons';
 import { PopupManager } from '../../../../components/modals/PopupManager';
 import { BACKEND_URL } from '../../../../constants/constants';
 import { useAppContext } from '../../../../context/useAppContext';
@@ -509,8 +510,9 @@ export const DownloadClientWidget: React.FC<DownloadClientWidgetProps> = ({
         }
     };
 
-    // Just show error message and retry button if authentication failed
-    if (!isAuthenticated) {
+    // Just show error message and retry button if authentication failed.
+    // Before the first answer there is nothing to report yet: the widget keeps its shape below.
+    if (!isAuthenticated && !isLoading) {
         return (
             <CardContent sx={{
                 height: '100%',
@@ -562,18 +564,14 @@ export const DownloadClientWidget: React.FC<DownloadClientWidgetProps> = ({
                         </Typography>
                     )}
 
-                    {isLoading && <CircularProgress size={24} />}
-
-                    {!isLoading && (
-                        <Button
-                            variant='contained'
-                            color='primary'
-                            onClick={handleLogin}
-                            sx={{ mt: 2 }}
-                        >
-                            Retry
-                        </Button>
-                    )}
+                    <Button
+                        variant='contained'
+                        color='primary'
+                        onClick={handleLogin}
+                        sx={{ mt: 2 }}
+                    >
+                        Retry
+                    </Button>
                 </Box>
             </CardContent>
         );
@@ -625,9 +623,8 @@ export const DownloadClientWidget: React.FC<DownloadClientWidgetProps> = ({
                 )}
 
                 {!stats ? (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexGrow: 1, width: '100%' }}>
-                        <CircularProgress />
-                    </Box>
+                    // SABnzbd has no upload column
+                    <ListWidgetSkeleton row={TransferRowSkeleton} footerColumns={clientName === 'SABnzbd' ? 2 : 3} />
                 ) : (
                     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }}>
                         <Box sx={{ flexGrow: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', mb: 1, width: '100%' }}>

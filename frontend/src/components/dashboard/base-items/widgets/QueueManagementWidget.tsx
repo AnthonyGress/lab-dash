@@ -1,7 +1,8 @@
 import { CheckCircle, Delete, Download, MoreVert, Pause, PlayArrow, Stop, Upload, Warning } from '@mui/icons-material';
-import { Box, CardContent, IconButton, LinearProgress, Menu, MenuItem, Tooltip, Typography, useMediaQuery } from '@mui/material';
+import { Box, CardContent, IconButton, LinearProgress, Menu, MenuItem, Skeleton, Tooltip, Typography, useMediaQuery } from '@mui/material';
 import React, { useState } from 'react';
 
+import { SkeletonRows, TextSkeleton, TransferRowSkeleton } from './WidgetSkeletons';
 import { BACKEND_URL } from '../../../../constants/constants';
 import { useAppContext } from '../../../../context/useAppContext';
 import { theme } from '../../../../theme/theme';
@@ -400,15 +401,19 @@ export const QueueManagementWidget: React.FC<QueueManagementWidgetProps> = ({
                 ) : (
                     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }}>
                         <Box sx={{ flexGrow: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', mb: 2, width: '100%' }}>
-                            <Typography variant='caption' sx={{ px: 1, mb: 0.5, color: 'white' }}>
-                                Queue ({queueItems.length})
-                            </Typography>
+                            {isLoading ? (
+                                <TextSkeleton width={70} sx={{ mx: 1, mb: 0.5 }} />
+                            ) : (
+                                <Typography variant='caption' sx={{ px: 1, mb: 0.5, color: 'white' }}>
+                                    Queue ({queueItems.length})
+                                </Typography>
+                            )}
 
                             <Box sx={{
                                 px: 1.5,
                                 pt: 1.5,
                                 pb: 1,
-                                overflowY: 'auto',
+                                overflowY: isLoading ? 'hidden' : 'auto',
                                 flex: '1 1 0',
                                 minHeight: 0,
                                 width: '100%',
@@ -448,11 +453,13 @@ export const QueueManagementWidget: React.FC<QueueManagementWidgetProps> = ({
                                     right: 0,
                                     bottom: 0,
                                     zIndex: 1,
-                                    opacity: queueItems.length === 0 ? 1 : 0,
-                                    pointerEvents: queueItems.length === 0 ? 'auto' : 'none'
+                                    opacity: queueItems.length === 0 && !isLoading ? 1 : 0,
+                                    pointerEvents: queueItems.length === 0 && !isLoading ? 'auto' : 'none'
                                 }}>
                                     No items in queue
                                 </Box>
+
+                                {isLoading && <SkeletonRows row={TransferRowSkeleton} />}
 
                                 {/* Queue items */}
                                 {queueItems.map((item) => (
@@ -482,10 +489,10 @@ export const QueueManagementWidget: React.FC<QueueManagementWidgetProps> = ({
 
                                     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                                         <Typography variant='caption' sx={{ fontSize: '0.75rem', color: 'text.primary', minWidth: '65px', textAlign: 'right', mb: 0.5 }}>
-                                            {statistics.isLoading ? '...' : statistics.totalItems}
+                                            {statistics.isLoading ? <Skeleton width={40} sx={{ ml: 'auto' }} /> : statistics.totalItems}
                                         </Typography>
                                         <Typography variant='caption' sx={{ fontSize: '0.75rem', color: 'text.primary', minWidth: '65px', textAlign: 'right' }}>
-                                            {statistics.isLoading ? '...' : statistics.monitoredItems}
+                                            {statistics.isLoading ? <Skeleton width={40} sx={{ ml: 'auto' }} /> : statistics.monitoredItems}
                                         </Typography>
                                     </Box>
                                 </Box>

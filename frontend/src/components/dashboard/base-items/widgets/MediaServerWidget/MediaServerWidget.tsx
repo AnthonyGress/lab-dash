@@ -10,6 +10,7 @@ import { theme } from '../../../../../theme/theme';
 import { PopupManager } from '../../../../modals/PopupManager';
 import { ToastManager } from '../../../../toast/ToastManager';
 import { WidgetContainer } from '../WidgetContainer';
+import { ListWidgetSkeleton, SessionRowSkeleton } from '../WidgetSkeletons';
 
 interface JellyfinSession {
     Id: string;
@@ -575,9 +576,7 @@ export const MediaServerWidget: React.FC<MediaServerWidgetProps> = ({
                     )}
 
                     {isLoading ? (
-                        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flexGrow: 1, width: '100%' }}>
-                            <CircularProgress />
-                        </Box>
+                        <ListWidgetSkeleton row={SessionRowSkeleton} />
                     ) : (
                         <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }}>
                             <Box sx={{ flexGrow: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', mb: 1, width: '100%' }}>

@@ -1,4 +1,4 @@
-import { Box, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, Skeleton, Stack, Tooltip, Typography } from '@mui/material';
 import React from 'react';
 
 import { useIsMobile } from '../../../../../hooks/useIsMobile';
@@ -20,6 +20,21 @@ const formatSpace = (space: number): string => {
 
     return '0 GB';
 };
+
+/** The two labels and the bar, for while the first reading is on the way */
+export const DiskUsageBarSkeleton = () => (
+    <Box sx={{ width: '100%' }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+            <Typography variant='body1' gutterBottom sx={{ fontSize: { xs: 14, md: 15 } }}>
+                <Skeleton width={130} />
+            </Typography>
+            <Typography variant='body1' gutterBottom sx={{ fontSize: { xs: 14, md: 15 } }}>
+                <Skeleton width={110} />
+            </Typography>
+        </Box>
+        <Skeleton variant='rounded' height={12} sx={{ borderRadius: 6 }} />
+    </Box>
+);
 
 export const DiskUsageBar: React.FC<DiskUsageBarProps> = ({ totalSpace, usedSpace, usedPercentage }) => {
     const freeSpace = totalSpace - usedSpace;

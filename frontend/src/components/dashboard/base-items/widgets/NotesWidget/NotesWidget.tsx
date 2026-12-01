@@ -14,6 +14,7 @@ import { theme } from '../../../../../theme/theme';
 import { lazyComponent } from '../../../../lazy';
 import { CenteredModal } from '../../../../modals/CenteredModal';
 import { PopupManager } from '../../../../modals/PopupManager';
+import { NoteRowSkeleton, SkeletonRows } from '../WidgetSkeletons';
 
 // The markdown renderer is only downloaded once a note is shown
 const MarkdownPreview = lazyComponent(() => import('./MarkdownPreview').then(module => module.MarkdownPreview));
@@ -927,6 +928,8 @@ export const NotesWidget = ({ config }: NotesWidgetProps) => {
                                 notes.map(note => (
                                     <NoteItem key={note.id} note={note} />
                                 ))
+                            ) : isLoading ? (
+                                <SkeletonRows row={NoteRowSkeleton} />
                             ) : (
                                 <Box sx={{
                                     display: 'flex',
@@ -943,7 +946,7 @@ export const NotesWidget = ({ config }: NotesWidgetProps) => {
                                     bottom: 0,
                                     zIndex: 1
                                 }}>
-                                    {isLoading ? 'Loading notes...' : 'No notes yet'}
+                                    No notes yet
                                 </Box>
                             )
                         ) : (

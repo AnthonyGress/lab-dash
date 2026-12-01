@@ -24,10 +24,11 @@ const metrics = {
 };
 
 describe('system monitor widget', () => {
-    it('says it is loading until the first reading arrives', () => {
+    it('shows a skeleton until the first reading arrives', () => {
         renderWithProviders(<SystemMonitorWidget id='sys-loading' />);
-        expect(screen.getByText('Loading system data...')).toBeTruthy();
-        expect(screen.getByRole('progressbar')).toBeTruthy();
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
+        expect(screen.queryByText('CPU')).toBeNull();
+        expect(screen.queryByText(/Disk Usage/)).toBeNull();
     });
 
     it('shows the gauges, disk usage and internet status from the readings', () => {
@@ -140,14 +141,16 @@ describe('disk monitor widget', () => {
         { mount: '/mnt/nas', customName: 'NAS' }
     ];
 
-    it('says it is loading, then that no disks are configured', () => {
+    it('shows a skeleton per selected disk, then that no disks are configured', () => {
         const { rerender } = renderWithProviders(<DiskMonitorWidget id='disk-loading' config={{ selectedDisks: selected }} />);
         expect(screen.getByText('Disk Monitor')).toBeTruthy();
-        expect(screen.getByText('Loading disks...')).toBeTruthy();
+        expect(screen.getByRole('status', { name: 'Loading' }).children).toHaveLength(selected.length);
+        expect(screen.queryByText('No disks configured')).toBeNull();
 
         setLive('system.disks', 'disk-loading', { data: disks });
         rerender(<DiskMonitorWidget id='disk-loading' config={{ selectedDisks: [], showName: false }} />);
         expect(screen.queryByText('Disk Monitor')).toBeNull();
+        expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
         expect(screen.getByText('No disks configured')).toBeTruthy();
     });
 
@@ -740,9 +743,9 @@ describe('weather widget', () => {
         expect(screen.getByText('Please set a location in the widget settings')).toBeTruthy();
     });
 
-    it('spins until the forecast arrives', () => {
+    it('shows a skeleton until the forecast arrives', () => {
         renderWithProviders(<WeatherWidget id='weather-loading' config={{ location }} />);
-        expect(screen.getByRole('progressbar')).toBeTruthy();
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
     });
 
     it('shows the current temperature and the five-day forecast', () => {

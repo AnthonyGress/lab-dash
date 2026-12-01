@@ -1,11 +1,11 @@
 import { ArrowDownward, ArrowUpward, ErrorOutline } from '@mui/icons-material';
-import { Box, Button, CircularProgress, Grid2 as Grid, IconButton, Paper, Tooltip, Typography } from '@mui/material';
+import { Box, Button, Grid2 as Grid, IconButton, Paper, Tooltip, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { IoInformationCircleOutline } from 'react-icons/io5';
 import { PiGlobeSimple, PiGlobeSimpleX } from 'react-icons/pi';
 
-import { DiskUsageBar } from './DiskUsageWidget';
-import { GaugeWidget } from './GaugeWidget';
+import { DiskUsageBar, DiskUsageBarSkeleton } from './DiskUsageWidget';
+import { GaugeSkeleton, GaugeWidget } from './GaugeWidget';
 import { DashApi } from '../../../../../api/dash-api';
 import { useAppContext } from '../../../../../context/useAppContext';
 import { useInternetStatus } from '../../../../../hooks/useInternetStatus';
@@ -16,6 +16,7 @@ import { COLORS } from '../../../../../theme/styles';
 import { theme } from '../../../../../theme/theme';
 import { convertSecondsToUptime, formatBytes } from '../../../../../utils/utils';
 import { CenteredModal } from '../../../../modals/CenteredModal';
+import { loadingProps } from '../loadingProps';
 
 // Gauge types for configuration
 export type GaugeType = 'cpu' | 'temp' | 'ram' | 'network' | 'gpu' | 'gputemp' | 'none';
@@ -488,27 +489,12 @@ export const SystemMonitorWidget = ({ config, editMode, id }: SystemMonitorWidge
         );
     }
 
-    // Loading state
-    if (isLoading && !systemInformation) {
-        return (
-            <Box sx={{
-                height: '100%',
-                width: '100%',
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center'
-            }}>
-                <Box sx={{ textAlign: 'center' }}>
-                    <Typography variant='body2' sx={{ mb: 2 }}>Loading system data...</Typography>
-                    <CircularProgress size={30} />
-                </Box>
-            </Box>
-        );
-    }
+    // Until the first reading arrives the layout below is drawn with placeholders for the gauges and the disk bar
+    const showSkeleton = isLoading && !systemInformation;
 
     return (
-        <Grid container gap={0} sx={{ display: 'flex', width: '100%', justifyContent: 'center' }}>
-            {showSystemInfo && (
+        <Grid container gap={0} sx={{ display: 'flex', width: '100%', justifyContent: 'center' }} {...(showSkeleton ? loadingProps : {})}>
+            {showSystemInfo && !showSkeleton && (
                 <div
                     onPointerDownCapture={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
@@ -523,7 +509,7 @@ export const SystemMonitorWidget = ({ config, editMode, id }: SystemMonitorWidge
             )}
 
             {/* Internet Status Indicator - only show when not in edit mode and enabled in config */}
-            {!editMode && showInternetStatus && (
+            {!editMode && showInternetStatus && !showSkeleton && (
                 <div
                     onPointerDownCapture={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
@@ -622,12 +608,13 @@ export const SystemMonitorWidget = ({ config, editMode, id }: SystemMonitorWidge
                         // Add negative margin when in dual widget to bring gauges closer
                         ...(isDualWidget && isMobile ? { mx: -0.5 } : {})
                     }}>
-                        {renderGauge(gaugeType)}
+                        {showSkeleton ? <GaugeSkeleton isDualWidget={isDualWidget} /> : renderGauge(gaugeType)}
                     </Grid>
                 ))}
             </Grid>
             <Box p={1} width={'92%'} mt={isDualWidget ? -2 : -1}>
-                {showDiskUsage && <DiskUsageBar totalSpace={diskInformation?.totalSpace ? diskInformation?.totalSpace : 0} usedSpace={diskInformation?.usedSpace ? diskInformation?.usedSpace : 0} usedPercentage={diskInformation?.usedPercentage ? diskInformation?.usedPercentage : 0}/>}
+                {showDiskUsage && showSkeleton && <DiskUsageBarSkeleton />}
+                {showDiskUsage && !showSkeleton && <DiskUsageBar totalSpace={diskInformation?.totalSpace ? diskInformation?.totalSpace : 0} usedSpace={diskInformation?.usedSpace ? diskInformation?.usedSpace : 0} usedPercentage={diskInformation?.usedPercentage ? diskInformation?.usedPercentage : 0}/>}
             </Box>
             <CenteredModal open={openSystemModal} handleClose={() => setOpenSystemModal(false)} title='System Information' width={isMobile ? '90vw' :'30vw'} height='60vh'>
                 <Box component={Paper} p={2} sx={{ backgroundColor: COLORS.GRAY }} elevation={0}>

@@ -243,8 +243,9 @@ describe('notes widget', () => {
         renderWithProviders(<NotesWidget config={{ displayName: 'Scratchpad' }} />);
 
         expect(screen.getByText('Scratchpad')).toBeTruthy();
-        expect(screen.getByText('Loading notes...')).toBeTruthy();
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
         expect(await screen.findByText('No notes yet')).toBeTruthy();
+        expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
         expect(screen.getByText('Notes (0)')).toBeTruthy();
         expect(screen.queryByLabelText('New note')).toBeNull();
     });
