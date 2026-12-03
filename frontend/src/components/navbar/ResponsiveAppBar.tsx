@@ -18,6 +18,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { DashApi } from '../../api/dash-api';
 import { useAppContext } from '../../context/useAppContext';
 import { useInternetStatus } from '../../hooks/useInternetStatus';
+import { disablePush } from '../../notifications/push';
 import { COLORS, styles } from '../../theme/styles';
 import { theme } from '../../theme/theme';
 import { DashboardItem, ITEM_TYPE } from '../../types';
@@ -212,6 +213,8 @@ export const ResponsiveAppBar = ({ children }: Props) => {
                 setEditMode(false);
             }
 
+            // While still logged in: a device that is signed out must stop getting this account's notifications
+            await disablePush().catch(() => undefined);
             await DashApi.logout();
 
             // Reset all auth-related state variables in the correct order

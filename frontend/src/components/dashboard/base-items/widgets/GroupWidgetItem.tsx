@@ -146,6 +146,14 @@ export const GroupWidgetItem: React.FC<Props> = ({
             };
         }
 
+        // Kept with the shortcut wherever it is moved
+        if (foundItem.notifyOnStatusChange) {
+            dashboardItem.config = {
+                ...dashboardItem.config,
+                notifyOnStatusChange: true
+            };
+        }
+
         return dashboardItem;
     }, [config]);
 
@@ -183,6 +191,10 @@ export const GroupWidgetItem: React.FC<Props> = ({
         if (updatedItem.config?.healthUrl || updatedItem.config?.healthCheckType === 'none') {
             updatedGroupItem.healthUrl = updatedItem.config.healthUrl;
             updatedGroupItem.healthCheckType = updatedItem.config.healthCheckType;
+        }
+
+        if (updatedItem.config?.notifyOnStatusChange) {
+            updatedGroupItem.notifyOnStatusChange = true;
         }
 
         // Replace the item in the group's items array
@@ -279,6 +291,14 @@ export const GroupWidgetItem: React.FC<Props> = ({
                 ...newAppShortcut.config,
                 healthUrl: draggedItem.healthUrl,
                 healthCheckType: draggedItem.healthCheckType
+            };
+        }
+
+        // Kept with the shortcut wherever it is moved
+        if (draggedItem.notifyOnStatusChange) {
+            newAppShortcut.config = {
+                ...newAppShortcut.config,
+                notifyOnStatusChange: true
             };
         }
 
@@ -390,6 +410,10 @@ export const GroupWidgetItem: React.FC<Props> = ({
             if (shortcutItem.config.healthUrl || shortcutItem.config.healthCheckType === 'none') {
                 newGroupItem.healthUrl = shortcutItem.config.healthUrl;
                 newGroupItem.healthCheckType = shortcutItem.config.healthCheckType;
+            }
+
+            if (shortcutItem.config.notifyOnStatusChange) {
+                newGroupItem.notifyOnStatusChange = true;
             }
         }
 
@@ -803,6 +827,14 @@ export const GroupWidgetItem: React.FC<Props> = ({
                 ...newDashboardItem.config,
                 healthUrl: groupItem.healthUrl,
                 healthCheckType: groupItem.healthCheckType
+            };
+        }
+
+        // Kept with the shortcut wherever it is moved
+        if (groupItem.notifyOnStatusChange) {
+            newDashboardItem.config = {
+                ...newDashboardItem.config,
+                notifyOnStatusChange: true
             };
         }
 

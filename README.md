@@ -10,7 +10,7 @@ This is an open-source user interface designed to be your internally hosted home
 Lab Dash features a customizable grid layout where you can add various widgets:
 - Shortcuts to your tools/services
 - System information
-- Service health checks
+- Service health checks, uptime history and notifications when a service goes down
 - Custom widgets and more
 
 Widgets update live: the server pushes new data to every open tab over a single WebSocket connection, and shares one request to each of your services between all viewers.
@@ -63,6 +63,8 @@ services:
 | `PORT` | Port the server listens on (default `2022`) |
 | `ALLOWED_ORIGINS` | Optional. Comma-separated origins (for example `https://dash.example.com`) allowed to log in, make changes and open the live connection when your reverse proxy does not pass the original host name through |
 | `VERIFY_CERTIFICATES` | Optional. Set to `true` to check the HTTPS certificates of the services your widgets and status checks connect to. Off by default, because services on a home network often use self-signed certificates. To trust your own certificate authority, also point Node's `NODE_EXTRA_CA_CERTS` at its certificate file |
+| `VAPID_SUBJECT` | Optional. Contact address (`mailto:you@example.com` or an `https://` URL) sent to the browser vendors' push services with every notification, so they can reach whoever runs the server. Defaults to the address you open Lab Dash on, as `https://your-host-name` |
+| `PUSH_ALLOWED_HOSTS` | Optional. Comma-separated host names of additional push services a browser may subscribe with. The services of Chrome, Edge, Firefox and Safari are accepted without it |
 | `UPLOAD_DIRECTORY` | Optional. Folder for uploaded icons and backgrounds (default `public/uploads` inside the app folder, which the compose file mounts) |
 
 # Usage
@@ -110,6 +112,44 @@ location / {
 ## App shortcut health checks
 A shortcut with an `http(s)` URL shows a dot for whether its service answers. Lab Dash requests the shortcut's URL, or the health check URL or ping host you set instead. To turn the check off for a shortcut, edit it and set **Health Check Type** to **Disabled**: the dot is hidden and Lab Dash no longer contacts the service.
 
+## Uptime monitoring and notifications
+Lab Dash checks every shortcut that has a health check around the clock, whether or not a dashboard is open.
+
+- **How often**: every 30 seconds. A service that stops answering turns amber and is checked again every 10 seconds. It counts as down, and its dot turns red, when 2 more checks fail too, so a single slow answer does not raise an alarm. Both numbers can be changed under **Settings > Notifications**.
+- **History**: click a status dot for the recent checks, the uptime over 24 hours and 30 days, and the response time. The **Uptime** widget shows the same for all services at once. History is kept in `monitor-state.json` next to `config.json`.
+- **Notifications**: edit a shortcut and tick **Notify on Status Change**. While a dashboard is open, a message appears when that service goes down or comes back. Services that fail together are reported in one message.
+
+### Push notifications
+Push notifications reach a browser or the installed app while Lab Dash is closed. Turn them on per device under **Settings > Notifications > Turn On Notifications**, then use **Send Test Notification** to check that they arrive.
+
+#### Requirements
+| Requirement | Details |
+| --- | --- |
+| **HTTPS** | Browsers only allow push on pages opened over `https://`. Opened as `http://192.168.x.x:2022` or `http://my-server:2022` there is no push, on any device or browser. The one exception is `http://localhost` in a browser on the machine that runs Lab Dash |
+| **A certificate the device trusts** | A certificate from a public authority such as Let's Encrypt works everywhere. A self-signed certificate, or one from your own authority, only works on devices where it is installed and trusted |
+| **Internet access for the server** | Lab Dash hands each notification to the push service of the browser's vendor (Google, Mozilla, Apple or Microsoft), so the server must be able to make outgoing HTTPS connections. Nothing has to be opened for incoming connections |
+| **Internet access for the device** | The device receives the notification from that same push service, also when it is on the same network as the server |
+| **A supported browser** | Chrome, Edge, Firefox, and Safari on macOS 13 or later. In Brave, first turn on *Use Google services for push messaging* under `brave://settings/privacy` |
+| **iPhone and iPad** | iOS/iPadOS 16.4 or later, and Lab Dash must be [installed to the Home Screen](#usage) and opened from there. A Safari tab cannot receive push |
+| **Notifications allowed** | In the browser for this site, and in the operating system for the browser or the installed app. Do Not Disturb and Focus modes hold them back |
+| **An admin account** | Notifications are turned on in Settings, which only admins can open |
+
+Without HTTPS everything else still works: the status dots, the uptime history, the Uptime widget and the messages inside an open dashboard. **Settings > Notifications** says which of the requirements a device is missing.
+
+#### Getting HTTPS
+A phone cannot use the `localhost` exception: on a phone, `localhost` is the phone itself. Any of these gives every device an `https://` address:
+
+- **A reverse proxy with a certificate**, such as Caddy, Nginx Proxy Manager or Traefik, see [Using a reverse proxy](#using-a-reverse-proxy). With Let's Encrypt's DNS challenge the host name does not have to be reachable from the internet.
+- **Tailscale** (`tailscale serve`) or a **Cloudflare Tunnel**, which come with a certificate and need no open ports.
+- **Your own certificate authority**, installed on each device. On iOS it must also be switched on under *Settings > General > About > Certificate Trust Settings*.
+
+#### Good to know
+- Each device is subscribed for the account that is logged in, and unsubscribed when that account logs out. An account only hears about services it can see.
+- Notifications are encrypted between Lab Dash and the device: the push service cannot read which service went down. With every notification it is given a contact address for whoever runs the server, by default the address you open Lab Dash on (`https://your-host-name`). Set `VAPID_SUBJECT` to choose another.
+- With a dashboard open you get both the message in the dashboard and the push notification: browsers require every push to be shown.
+- A service that comes back replaces its "down" notification instead of adding a second one, and a push service keeps a notification for a device that is switched off for up to an hour.
+- The server's key and the list of devices are kept in `push.json` next to `config.json`. Keep it with your config when you move or back up Lab Dash. If it is lost, or `SECRET` changes, turn notifications on again on each device.
+
 ## Disabling a media server user for a while
 On a Jellyfin or Emby widget, an admin can open the ⋮ menu of a session and disable the user behind it for 1 hour, 6 hours, 12 hours, 1 day or 1 week.
 
@@ -150,7 +190,7 @@ npm test
 ```
 One side at a time with `npm run test:backend` or `npm run test:frontend`. Each package also has `npm run test:watch`.
 
-- `backend/test/` uses the Node test runner. `unit/` covers crypto, the config store, request tracking, poller naming, the certificate setting, file helpers, the AMD GPU reader and host OS detection, `api/` every HTTP route (auth, config, notes, uploads, app icons, system, health, timezone, rate limits), the access rules and the origin check, `realtime/` the WebSocket gateway and poller hub, and `integrations/` each service family (Sonarr/Radarr, Jellyfin/Plex/Jellyseerr, DNS blockers, download clients) against fake servers. `helpers/` holds the shared fixture config, HTTP and session helpers. Tests never touch the real config, users or uploads: the fixture points them at a temp folder.
+- `backend/test/` uses the Node test runner. `unit/` covers crypto, the config store, request tracking, poller naming, the certificate setting, file helpers, the AMD GPU reader, host OS detection and the uptime monitor, `api/` every HTTP route (auth, config, notes, uploads, app icons, system, health, timezone, push subscriptions, rate limits), the access rules and the origin check, `realtime/` the WebSocket gateway and poller hub, and `integrations/` each service family (Sonarr/Radarr, Jellyfin/Plex/Jellyseerr, DNS blockers, download clients) against fake servers. `helpers/` holds the shared fixture config, HTTP and session helpers. Tests never touch the real config, users or uploads: the fixture points them at a temp folder.
 - `frontend/test/` uses Vitest with two projects. `unit/`, `realtime/` and `hooks/` run in Node (the dashboard grid, utilities, the shared socket client, the live-data hook). `components/` renders every React component in jsdom with the API and the socket replaced (`test/components/setup.ts`) and the app's providers around it (`test/components/render.tsx`). `npx vitest run --project components` runs just those.
 
 The deploy workflows run both suites before the Docker image is built, and pull requests run them in `quality-check`.

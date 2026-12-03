@@ -898,6 +898,13 @@ export const AppContextProvider = ({ children }: Props) => {
                                 };
                             }
 
+                            if (foundGroupItem.notifyOnStatusChange) {
+                                dashboardItem.config = {
+                                    ...dashboardItem.config,
+                                    notifyOnStatusChange: true
+                                };
+                            }
+
                             return { item: dashboardItem, parentGroupId: item.id };
                         }
                     }

@@ -11,6 +11,7 @@ export interface GroupItem {
     port?: number;
     healthUrl?: string;
     healthCheckType?: string;
+    notifyOnStatusChange?: boolean;
     adminOnly?: boolean;
     showLabel?: boolean;
     /**

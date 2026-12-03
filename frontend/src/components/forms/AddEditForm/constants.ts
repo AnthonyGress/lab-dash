@@ -10,6 +10,7 @@ import {
     FaDownload,
     FaFilm,
     FaHdd,
+    FaHeartbeat,
     FaLayerGroup,
     FaMicrochip,
     FaPlay,
@@ -102,6 +103,12 @@ export const WIDGET_OPTIONS = [
         label: 'System Monitor',
         icon: FaMicrochip,
         description: 'Monitor CPU, RAM, temperature, network speed and more'
+    },
+    {
+        id: ITEM_TYPE.UPTIME_WIDGET,
+        label: 'Uptime',
+        icon: FaHeartbeat,
+        description: 'See which services are up, with recent checks and uptime'
     },
     {
         id: ITEM_TYPE.WEATHER_WIDGET,

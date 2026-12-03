@@ -3,17 +3,19 @@ import { Box, Button, FormControlLabel, Radio, RadioGroup, Tab, Tabs, Tooltip, T
 import React, { SyntheticEvent, useEffect, useMemo, useState } from 'react';
 import { CheckboxElement, FormContainer, SelectElement, TextFieldElement, useForm } from 'react-hook-form-mui';
 import { FaCog } from 'react-icons/fa';
-import { FaClockRotateLeft, FaImage, FaKeyboard, FaTrashCan } from 'react-icons/fa6';
+import { FaBell, FaClockRotateLeft, FaImage, FaKeyboard, FaTrashCan } from 'react-icons/fa6';
 import { useNavigate } from 'react-router-dom';
 
 import { FileInput } from './FileInput';
 import { MultiFileInput } from './MultiFileInput';
+import { NotificationSettings } from './NotificationSettings';
 import { DashApi } from '../../api/dash-api';
 import { BACKEND_URL } from '../../constants/constants';
 import { useAppContext } from '../../context/useAppContext';
 import { COLORS } from '../../theme/styles';
 import { useThemeColor } from '../../theme/ThemeContext';
 import { Config, SearchProvider } from '../../types';
+import { DEFAULT_MONITOR_INTERVAL, DEFAULT_MONITOR_RETRIES } from '../../utils/uptime';
 import { PopupManager } from '../modals/PopupManager';
 import { ToastManager } from '../toast/ToastManager';
 
@@ -38,6 +40,8 @@ type FormValues = {
     showIP: boolean;
     ipDisplayType: 'wan' | 'lan' | 'both';
     themeColor: string;
+    monitorInterval: number;
+    monitorRetries: number;
     configFile?: File | null;
     appIconFiles?: File[] | null;
 }
@@ -309,6 +313,8 @@ export const SettingsForm = () => {
             showIP: config?.showIP ?? (config as any)?.showPublicIP ?? false,
             ipDisplayType: config?.ipDisplayType || 'wan',
             themeColor: config?.themeColor || '#734CDE',
+            monitorInterval: config?.monitoring?.intervalSeconds ?? DEFAULT_MONITOR_INTERVAL,
+            monitorRetries: config?.monitoring?.retries ?? DEFAULT_MONITOR_RETRIES,
             configFile: null,
             appIconFiles: null
         }
@@ -326,6 +332,8 @@ export const SettingsForm = () => {
     const showIP = formContext.watch('showIP', false);
     const ipDisplayType = formContext.watch('ipDisplayType', 'wan');
     const themeColor = formContext.watch('themeColor', '#734CDE');
+    const monitorInterval = Number(formContext.watch('monitorInterval', DEFAULT_MONITOR_INTERVAL));
+    const monitorRetries = Number(formContext.watch('monitorRetries', DEFAULT_MONITOR_RETRIES));
     const configFile = formContext.watch('configFile', null);
     const appIconFiles = formContext.watch('appIconFiles', null);
 
@@ -391,6 +399,10 @@ export const SettingsForm = () => {
             // Theme color change
             if (themeColor !== (config?.themeColor || '#734CDE')) return true;
 
+            // Monitoring changes
+            if (monitorInterval !== (config?.monitoring?.intervalSeconds ?? DEFAULT_MONITOR_INTERVAL)) return true;
+            if (monitorRetries !== (config?.monitoring?.retries ?? DEFAULT_MONITOR_RETRIES)) return true;
+
             // Search provider changes
             if (searchEnabled) {
                 if (searchProviderId === 'custom') {
@@ -437,6 +449,8 @@ export const SettingsForm = () => {
         showIP,
         ipDisplayType,
         themeColor,
+        monitorInterval,
+        monitorRetries,
         config
     ]);
 
@@ -484,6 +498,13 @@ export const SettingsForm = () => {
             // Handle theme color
             if (data.themeColor && data.themeColor !== config?.themeColor) {
                 updatedConfig.themeColor = data.themeColor;
+            }
+
+            // How often services are checked, and how many failed checks count as down
+            const intervalSeconds = Number(data.monitorInterval);
+            const retries = Number(data.monitorRetries);
+            if (Number.isFinite(intervalSeconds) && Number.isFinite(retries)) {
+                updatedConfig.monitoring = { intervalSeconds, retries };
             }
 
             // Handle search provider if search is enabled
@@ -614,6 +635,8 @@ export const SettingsForm = () => {
                     showIP: refreshedConfig?.showIP ?? (refreshedConfig as any)?.showPublicIP ?? false,
                     ipDisplayType: refreshedConfig?.ipDisplayType || 'wan',
                     themeColor: refreshedConfig?.themeColor || '#734CDE',
+                    monitorInterval: refreshedConfig?.monitoring?.intervalSeconds ?? DEFAULT_MONITOR_INTERVAL,
+                    monitorRetries: refreshedConfig?.monitoring?.retries ?? DEFAULT_MONITOR_RETRIES,
                     appIconFiles: null
                 });
 
@@ -775,6 +798,7 @@ export const SettingsForm = () => {
                         <Tab icon={<FaImage style={{ fontSize: '1.2rem' }} />} label='Appearance' {...a11yProps(1)} />
                         <Tab icon={<FaClockRotateLeft style={{ fontSize: '1.2rem' }} />} label='Backup' {...a11yProps(2)} />
                         <Tab icon={<FaKeyboard style={{ fontSize: '1.2rem' }} />} label='Hotkeys' {...a11yProps(3)} />
+                        <Tab icon={<FaBell style={{ fontSize: '1.2rem' }} />} label='Notifications' {...a11yProps(4)} />
                     </Tabs>
 
                     <TabPanel value={tabValue} index={0}>
@@ -1471,6 +1495,10 @@ export const SettingsForm = () => {
                                 </Box>
                             </Box>
                         </Box>
+                    </TabPanel>
+
+                    <TabPanel value={tabValue} index={4}>
+                        <NotificationSettings monitorInterval={monitorInterval} monitorRetries={monitorRetries} />
                     </TabPanel>
                 </Box>
             </Box>

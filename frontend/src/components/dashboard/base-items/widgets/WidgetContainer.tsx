@@ -76,7 +76,7 @@ export const WidgetContainer: React.FC<Props> = ({
         >
             {!isPreview && <EditMenu editMode={editMode} itemId={id} onEdit={onEdit} onDelete={onDelete} onDuplicate={onDuplicate} />}
             {children}
-            {!isPreview && <StatusIndicator itemId={id} url={url} healthCheckType={healthCheckType} />}
+            {!isPreview && <StatusIndicator itemId={id} url={url} healthCheckType={healthCheckType} editMode={editMode} />}
         </Card>
     );
 };

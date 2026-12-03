@@ -7,6 +7,7 @@ export type FormValues = {
     url?: string;
     healthUrl?: string;
     healthCheckType?: HealthCheckType;
+    notifyOnStatusChange?: boolean;
     icon?: { path: string; name: string; source?: string } | null;
     showLabel?: boolean;
     widgetType?: string;
@@ -81,6 +82,10 @@ export type FormValues = {
     // Notes widget
     displayName?: string;
     defaultNoteFontSize?: string;
+
+    // Uptime widget
+    uptimeName?: string;
+    showResponseTime?: boolean;
 
     // Torrent client widget
     torrentClient?: string;

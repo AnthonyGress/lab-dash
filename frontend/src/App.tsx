@@ -9,9 +9,11 @@ import { lazyComponent } from './components/lazy';
 import { WithNav } from './components/navbar/WithNav';
 import { RealtimeStatusBanner } from './components/RealtimeStatusBanner';
 import { ScrollToTop } from './components/ScrollToTop';
+import { ServiceAlerts } from './components/ServiceAlerts';
 import { BACKEND_URL } from './constants/constants';
 import { useAppContext } from './context/useAppContext';
 import { useMobilePointer } from './hooks/useMobilePointer';
+import { syncPushSubscription } from './notifications/push';
 import { DashboardPage } from './pages/DashboardPage';
 import { styles } from './theme/styles';
 
@@ -45,6 +47,7 @@ export const App = () => {
     const {
         config,
         isFirstTimeSetup,
+        isLoggedIn,
         setupComplete,
         pages
     } = useAppContext();
@@ -60,6 +63,11 @@ export const App = () => {
             document.title = 'Lab Dash';
         }
     }, [config?.title]);
+
+    // A device that turned on notifications keeps the server's copy of its subscription current
+    useEffect(() => {
+        if (isLoggedIn) void syncPushSubscription();
+    }, [isLoggedIn]);
 
     // Global hotkey listener for Ctrl+1-9 / Cmd+1-9 to switch pages
     useEffect(() => {
@@ -167,6 +175,7 @@ export const App = () => {
             <ScrollToTop />
             {!isMobilePointer && <GlobalCustomScrollbar />}
             <RealtimeStatusBanner />
+            <ServiceAlerts />
             <Routes>
                 <Route element={<WithNav />}>
                     <Route path='/' element={isFirstTimeSetup && !setupComplete ? <SetupPage /> : <DashboardPage />}/>

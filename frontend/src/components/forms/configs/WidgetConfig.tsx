@@ -13,6 +13,7 @@ import { PiholeWidgetConfig } from './PiholeWidgetConfig';
 import { RadarrWidgetConfig } from './RadarrWidgetConfig';
 import { SonarrWidgetConfig } from './SonarrWidgetConfig';
 import { SystemMonitorWidgetConfig } from './SystemMonitorWidgetConfig';
+import { UptimeWidgetConfig } from './UptimeWidgetConfig';
 import { WeatherWidgetConfig } from './WeatherWidgetConfig';
 import { DashboardItem, ITEM_TYPE } from '../../../types';
 import { FormValues } from '../AddEditForm/types';
@@ -55,6 +56,8 @@ export const WidgetConfig = ({ formContext, widgetType, existingItem }: WidgetCo
         return <SonarrWidgetConfig formContext={formContext} />;
     case ITEM_TYPE.RADARR_WIDGET:
         return <RadarrWidgetConfig formContext={formContext} />;
+    case ITEM_TYPE.UPTIME_WIDGET:
+        return <UptimeWidgetConfig formContext={formContext} />;
     default:
         return null;
     }

@@ -93,7 +93,11 @@ export const API_DEFAULTS: Record<string, unknown> = {
     encryptAdGuardUsername: 'ENC:test',
     encryptAdGuardPassword: 'ENC:test',
     encryptSabnzbdPassword: 'ENC:test',
-    encryptNzbgetPassword: 'ENC:test'
+    encryptNzbgetPassword: 'ENC:test',
+    getPushKey: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
+    savePushSubscription: undefined,
+    deletePushSubscription: undefined,
+    sendTestPush: undefined
 };
 
 vi.mock('../../src/api/dash-api', () => {

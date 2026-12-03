@@ -26,6 +26,7 @@ export const useExistingItem = ({ existingItem, formContext, setCustomIconFile }
                                existingItem?.type === ITEM_TYPE.NOTES_WIDGET ||
                                existingItem?.type === ITEM_TYPE.SONARR_WIDGET ||
                                existingItem?.type === ITEM_TYPE.RADARR_WIDGET ||
+                               existingItem?.type === ITEM_TYPE.UPTIME_WIDGET ||
                                existingItem?.type === ITEM_TYPE.DUAL_WIDGET ||
                                existingItem?.type === ITEM_TYPE.GROUP_WIDGET
             ? 'widget'
@@ -53,7 +54,8 @@ export const useExistingItem = ({ existingItem, formContext, setCustomIconFile }
                                   existingItem?.type === ITEM_TYPE.MEDIA_REQUEST_MANAGER_WIDGET ||
                                   existingItem?.type === ITEM_TYPE.NOTES_WIDGET ||
                                   existingItem?.type === ITEM_TYPE.SONARR_WIDGET ||
-                                  existingItem?.type === ITEM_TYPE.RADARR_WIDGET
+                                  existingItem?.type === ITEM_TYPE.RADARR_WIDGET ||
+                                  existingItem?.type === ITEM_TYPE.UPTIME_WIDGET
             ? (existingItem?.type === ITEM_TYPE.TORRENT_CLIENT ? ITEM_TYPE.DOWNLOAD_CLIENT : existingItem?.type)
             : existingItem?.type === ITEM_TYPE.DUAL_WIDGET ||
                                     existingItem?.type === ITEM_TYPE.GROUP_WIDGET
@@ -68,7 +70,8 @@ export const useExistingItem = ({ existingItem, formContext, setCustomIconFile }
                                   existingItem?.type === ITEM_TYPE.MEDIA_REQUEST_MANAGER_WIDGET ||
                                   existingItem?.type === ITEM_TYPE.NOTES_WIDGET ||
                                   existingItem?.type === ITEM_TYPE.SONARR_WIDGET ||
-                                  existingItem?.type === ITEM_TYPE.RADARR_WIDGET)
+                                  existingItem?.type === ITEM_TYPE.RADARR_WIDGET ||
+                                  existingItem?.type === ITEM_TYPE.UPTIME_WIDGET)
             ? (existingItem?.config?.showLabel !== undefined ? existingItem.config.showLabel : true)
             : (existingItem?.showLabel !== undefined ? existingItem.showLabel : false);
 
@@ -154,6 +157,9 @@ export const useExistingItem = ({ existingItem, formContext, setCustomIconFile }
             port: existingItem?.config?.port || '',
             healthUrl: healthUrl,
             healthCheckType: (existingItem?.config?.healthCheckType || 'http') as HealthCheckType,
+            notifyOnStatusChange: existingItem?.config?.notifyOnStatusChange === true,
+            uptimeName: existingItem?.type === ITEM_TYPE.UPTIME_WIDGET ? (existingItem?.config?.displayName || '') : 'Uptime',
+            showResponseTime: existingItem?.config?.showResponseTime !== false,
             // Add maxItems for group widget
             maxItems: maxItems,
             // Download client config

@@ -94,6 +94,18 @@ export const NoteRowSkeleton = () => (
     </Box>
 );
 
+/** A monitored service: status dot and name, uptime, then the bar of recent checks */
+export const UptimeRowSkeleton = () => (
+    <Box sx={rowSx}>
+        <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', gap: 1, mb: 0.75 }}>
+            <Skeleton variant='circular' width={10} height={10} sx={{ flexShrink: 0 }} />
+            <TextSkeleton width='40%' fontSize='0.8rem' lineHeight={1.43} sx={{ flexShrink: 1 }} />
+            <TextSkeleton width={45} sx={{ ml: 'auto' }} />
+        </Box>
+        <Skeleton variant='rounded' height={14} sx={{ borderRadius: '2px' }} />
+    </Box>
+);
+
 const repeat = (Row: React.ComponentType, count: number) =>
     Array.from({ length: count }, (_, index) => <Row key={index} />);
 

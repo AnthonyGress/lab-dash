@@ -95,6 +95,7 @@ const LIST_TYPES = new Set<string>([
     ITEM_TYPE.NOTES_WIDGET,
     ITEM_TYPE.SONARR_WIDGET,
     ITEM_TYPE.RADARR_WIDGET,
+    ITEM_TYPE.UPTIME_WIDGET,
 ]);
 
 type GridItemShape = Pick<DashboardItem, 'type' | 'config'>;

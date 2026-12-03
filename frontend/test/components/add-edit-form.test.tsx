@@ -333,6 +333,48 @@ describe('AddEditForm', () => {
         })));
     });
 
+    it('saves that a shortcut should notify when its service changes state', async () => {
+        const existing = makeItem(ITEM_TYPE.APP_SHORTCUT, {
+            id: 'plex',
+            label: 'Plex',
+            url: 'http://plex.local',
+            icon: { path: 'plex.png', name: 'Plex' }
+        });
+        const { context } = renderForm({ existingItem: existing });
+        const notify = await screen.findByRole('checkbox', { name: /^Notify on Status Change/ }) as HTMLInputElement;
+        expect(notify.checked).toBe(false);
+
+        fireEvent.click(notify);
+        fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+
+        await waitFor(() => expect(context.updateItem).toHaveBeenCalledWith('plex', expect.objectContaining({
+            config: { notifyOnStatusChange: true }
+        })));
+    });
+
+    it('stops notifying for a shortcut whose health check is turned off', async () => {
+        const existing = makeItem(ITEM_TYPE.APP_SHORTCUT, {
+            id: 'plex',
+            label: 'Plex',
+            url: 'http://plex.local',
+            icon: { path: 'plex.png', name: 'Plex' },
+            config: { notifyOnStatusChange: true }
+        });
+        const { context } = renderForm({ existingItem: existing });
+        await waitFor(() => (
+            expect((screen.getByRole('checkbox', { name: /^Notify on Status Change/ }) as HTMLInputElement).checked).toBe(true)
+        ));
+
+        fireEvent.mouseDown(screen.getByRole('combobox', { name: /Health Check Type/ }));
+        fireEvent.click(screen.getByRole('option', { name: 'Disabled' }));
+        await waitFor(() => expect(screen.queryByRole('checkbox', { name: /^Notify on Status Change/ })).toBeNull());
+        fireEvent.click(screen.getByRole('button', { name: 'Update' }));
+
+        await waitFor(() => expect(context.updateItem).toHaveBeenCalledWith('plex', expect.objectContaining({
+            config: { healthCheckType: 'none' }
+        })));
+    });
+
     it('opens a shortcut whose health check is disabled without a health check target', async () => {
         const existing = makeItem(ITEM_TYPE.APP_SHORTCUT, {
             id: 'plex',
