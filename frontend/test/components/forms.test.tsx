@@ -316,6 +316,9 @@ describe('SettingsForm', () => {
         expect(screen.getByRole('combobox').textContent).toBe('DuckDuckGo');
         expect(screen.queryByText('IP Display Type')).toBeNull();
         expect(screen.getByRole('button', { name: 'Reset All Settings' })).toBeTruthy();
+        const bugLink = screen.getByRole('link', { name: 'Report a Bug' });
+        expect(bugLink.getAttribute('href')).toBe('https://github.com/AnthonyGress/lab-dash/issues/new?template=bug_report.md');
+        expect(bugLink.getAttribute('target')).toBe('_blank');
     });
 
     it('shows the IP display type and custom provider fields when they apply', () => {

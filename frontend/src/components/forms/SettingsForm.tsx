@@ -3,14 +3,14 @@ import { Box, Button, FormControlLabel, Radio, RadioGroup, Tab, Tabs, Tooltip, T
 import React, { SyntheticEvent, useEffect, useMemo, useState } from 'react';
 import { CheckboxElement, FormContainer, SelectElement, TextFieldElement, useForm } from 'react-hook-form-mui';
 import { FaCog } from 'react-icons/fa';
-import { FaBell, FaClockRotateLeft, FaImage, FaKeyboard, FaTrashCan } from 'react-icons/fa6';
+import { FaBell, FaBug, FaClockRotateLeft, FaImage, FaKeyboard, FaTrashCan } from 'react-icons/fa6';
 import { useNavigate } from 'react-router-dom';
 
 import { FileInput } from './FileInput';
 import { MultiFileInput } from './MultiFileInput';
 import { NotificationSettings } from './NotificationSettings';
 import { DashApi } from '../../api/dash-api';
-import { BACKEND_URL } from '../../constants/constants';
+import { BACKEND_URL, BUG_REPORT_URL } from '../../constants/constants';
 import { useAppContext } from '../../context/useAppContext';
 import { COLORS } from '../../theme/styles';
 import { useThemeColor } from '../../theme/ThemeContext';
@@ -1016,6 +1016,17 @@ export const SettingsForm = () => {
                                     sx={{ minWidth: { xs: 'auto', sm: '200px' } }}
                                 >
                                         Reset All Settings
+                                </Button>
+                                <Button
+                                    variant='outlined'
+                                    component='a'
+                                    href={BUG_REPORT_URL}
+                                    target='_blank'
+                                    rel='noopener noreferrer'
+                                    startIcon={<FaBug style={{ fontSize: '1rem' }} />}
+                                    sx={{ minWidth: { xs: 'auto', sm: '200px' } }}
+                                >
+                                    Report a Bug
                                 </Button>
                             </Box>
 
