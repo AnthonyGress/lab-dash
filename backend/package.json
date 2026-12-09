@@ -38,6 +38,7 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.5.0",
     "systeminformation": "^5.33.28",
+    "web-push": "^4.0.0",
     "wol": "^1.0.7",
     "ws": "^8.22.2"
   },
@@ -50,6 +51,7 @@
     "@types/jsonwebtoken": "^9.0.9",
     "@types/multer": "^1.4.12",
     "@types/node": "^22.13.1",
+    "@types/web-push": "^3.6.4",
     "@types/wol": "^1.0.4",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.25.0",

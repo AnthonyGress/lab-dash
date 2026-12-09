@@ -4,6 +4,7 @@ import React from 'react';
 import { EditMenu } from './EditMenu';
 import { StatusIndicator } from './StatusIndicator';
 import { COLORS } from '../../../../theme/styles';
+import { HealthCheckType } from '../../../../types';
 
 type Props = {
     children: React.ReactNode;
@@ -14,7 +15,7 @@ type Props = {
     onDuplicate?: () => void;
     placeholder?: boolean;
     url?: string;
-    healthCheckType?: 'http' | 'ping';
+    healthCheckType?: HealthCheckType;
     groupItem?: boolean;
     isHighlighted?: boolean;
     isPreview?: boolean;
@@ -75,7 +76,7 @@ export const WidgetContainer: React.FC<Props> = ({
         >
             {!isPreview && <EditMenu editMode={editMode} itemId={id} onEdit={onEdit} onDelete={onDelete} onDuplicate={onDuplicate} />}
             {children}
-            {!isPreview && <StatusIndicator itemId={id} url={url} healthCheckType={healthCheckType} />}
+            {!isPreview && <StatusIndicator itemId={id} url={url} healthCheckType={healthCheckType} editMode={editMode} />}
         </Card>
     );
 };

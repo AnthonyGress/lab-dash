@@ -28,6 +28,7 @@ import { FaSearch } from 'react-icons/fa';
 import { FaRegThumbsDown, FaRegThumbsUp } from 'react-icons/fa6';
 import { RemoveScroll } from 'react-remove-scroll';
 
+import { RequestRowSkeleton, SkeletonRows, TextSkeleton } from './WidgetSkeletons';
 import { BACKEND_URL } from '../../../../constants/constants';
 import { useAppContext } from '../../../../context/useAppContext';
 import { useLiveData } from '../../../../hooks/useLiveData';
@@ -680,14 +681,18 @@ export const MediaRequestManagerWidget: React.FC<MediaRequestManagerWidgetProps>
                         <Box sx={{ flexGrow: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', width: '100%' }}>
                             {/* All Requests */}
                             <Box sx={{ display: 'flex', flexDirection: 'column', flex: '1 1 0', minHeight: 0 }}>
-                                <Typography variant='caption' sx={{ px: 1, mb: 0.5, color: 'white' }}>
-                                    Requests ({allRequests.length})
-                                </Typography>
+                                {loading ? (
+                                    <TextSkeleton width={85} sx={{ mx: 1, mb: 0.5 }} />
+                                ) : (
+                                    <Typography variant='caption' sx={{ px: 1, mb: 0.5, color: 'white' }}>
+                                        Requests ({allRequests.length})
+                                    </Typography>
+                                )}
                                 <Box sx={{
                                     px: 1.5,
                                     pt: 1,
                                     pb: 1,
-                                    overflowY: 'auto',
+                                    overflowY: loading ? 'hidden' : 'auto',
                                     flex: '1 1 0',
                                     minHeight: 0,
                                     width: '100%',
@@ -707,9 +712,7 @@ export const MediaRequestManagerWidget: React.FC<MediaRequestManagerWidgetProps>
                                     position: 'relative'
                                 }}>
                                     {loading ? (
-                                        <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
-                                            <CircularProgress size={24} sx={{ color: 'white' }} />
-                                        </Box>
+                                        <SkeletonRows row={RequestRowSkeleton} />
                                     ) : allRequests.length === 0 ? (
                                         <Box sx={{
                                             display: 'flex',

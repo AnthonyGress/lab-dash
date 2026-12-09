@@ -138,11 +138,19 @@ export const GroupWidgetItem: React.FC<Props> = ({
         }
 
         // Add health check properties if they exist
-        if (foundItem.healthUrl) {
+        if (foundItem.healthUrl || foundItem.healthCheckType === 'none') {
             dashboardItem.config = {
                 ...dashboardItem.config,
                 healthUrl: foundItem.healthUrl,
                 healthCheckType: foundItem.healthCheckType
+            };
+        }
+
+        // Kept with the shortcut wherever it is moved
+        if (foundItem.notifyOnStatusChange) {
+            dashboardItem.config = {
+                ...dashboardItem.config,
+                notifyOnStatusChange: true
             };
         }
 
@@ -180,9 +188,13 @@ export const GroupWidgetItem: React.FC<Props> = ({
         }
 
         // Add health check properties if they exist
-        if (updatedItem.config?.healthUrl) {
+        if (updatedItem.config?.healthUrl || updatedItem.config?.healthCheckType === 'none') {
             updatedGroupItem.healthUrl = updatedItem.config.healthUrl;
             updatedGroupItem.healthCheckType = updatedItem.config.healthCheckType;
+        }
+
+        if (updatedItem.config?.notifyOnStatusChange) {
+            updatedGroupItem.notifyOnStatusChange = true;
         }
 
         // Replace the item in the group's items array
@@ -274,11 +286,19 @@ export const GroupWidgetItem: React.FC<Props> = ({
         }
 
         // Add health check properties if they exist
-        if (draggedItem.healthUrl) {
+        if (draggedItem.healthUrl || draggedItem.healthCheckType === 'none') {
             newAppShortcut.config = {
                 ...newAppShortcut.config,
                 healthUrl: draggedItem.healthUrl,
                 healthCheckType: draggedItem.healthCheckType
+            };
+        }
+
+        // Kept with the shortcut wherever it is moved
+        if (draggedItem.notifyOnStatusChange) {
+            newAppShortcut.config = {
+                ...newAppShortcut.config,
+                notifyOnStatusChange: true
             };
         }
 
@@ -387,9 +407,13 @@ export const GroupWidgetItem: React.FC<Props> = ({
                 newGroupItem.port = shortcutItem.config.port;
             }
 
-            if (shortcutItem.config.healthUrl) {
+            if (shortcutItem.config.healthUrl || shortcutItem.config.healthCheckType === 'none') {
                 newGroupItem.healthUrl = shortcutItem.config.healthUrl;
                 newGroupItem.healthCheckType = shortcutItem.config.healthCheckType;
+            }
+
+            if (shortcutItem.config.notifyOnStatusChange) {
+                newGroupItem.notifyOnStatusChange = true;
             }
         }
 
@@ -798,11 +822,19 @@ export const GroupWidgetItem: React.FC<Props> = ({
         }
 
         // Add health check properties if they exist
-        if (groupItem.healthUrl) {
+        if (groupItem.healthUrl || groupItem.healthCheckType === 'none') {
             newDashboardItem.config = {
                 ...newDashboardItem.config,
                 healthUrl: groupItem.healthUrl,
                 healthCheckType: groupItem.healthCheckType
+            };
+        }
+
+        // Kept with the shortcut wherever it is moved
+        if (groupItem.notifyOnStatusChange) {
+            newDashboardItem.config = {
+                ...newDashboardItem.config,
+                notifyOnStatusChange: true
             };
         }
 

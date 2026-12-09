@@ -469,18 +469,78 @@ describe('built-in topics', () => {
             config.layout.desktop.push(
                 { id: 'up', label: '', type: 'app-shortcut', url: `${stubUrl}/up`, config: {} },
                 { id: 'down', label: '', type: 'app-shortcut', url: 'http://ignored.test/', config: { healthUrl: `${stubUrl}/down` } },
-                { id: 'no-target', label: '', type: 'app-shortcut', config: {} }
+                { id: 'no-target', label: '', type: 'app-shortcut', config: {} },
+                { id: 'disabled', label: '', type: 'app-shortcut', url: `${stubUrl}/up`, config: { healthCheckType: 'none' } },
+                {
+                    id: 'health-group',
+                    label: '',
+                    type: 'group-widget',
+                    config: { items: [{ id: 'disabled-in-group', url: `${stubUrl}/up`, healthCheckType: 'none' }] }
+                }
             );
         });
 
         const registry = createRegistry();
         const read = (itemId: string) => registry.resolveTopic('service.health', undefined, itemId).read(new AbortController().signal);
 
-        assert.deepEqual(await read('up'), { status: 'online' });
-        assert.deepEqual(await read('down'), { status: 'offline' });
+        const up = await read('up') as { status: string; since: number };
+        assert.equal(up.status, 'online');
+        assert.equal(typeof up.since, 'number');
+        assert.equal((await read('down') as { status: string }).status, 'offline');
         assert.throws(() => registry.resolveTopic('service.health', undefined, 'no-target'), /no valid health check target/);
+        // A shortcut with the check turned off is never contacted, on the dashboard or in a group
+        assert.throws(() => registry.resolveTopic('service.health', undefined, 'disabled'), /Health check is disabled/);
+        assert.throws(() => registry.resolveTopic('service.health', undefined, 'disabled-in-group'), /Health check is disabled/);
         assert.throws(() => registry.resolveTopic('service.health', undefined, 'admin-radarr'), /Item not found/);
         assert.throws(() => registry.resolveTopic('system.metrics', undefined, 'up'), /Item not found/);
+        stub.close();
+    });
+
+    it('serves the history of a service and lists only the services the viewer may see', async () => {
+        const stub = http.createServer((_request, response) => response.end('ok'));
+        await new Promise<void>(resolve => stub.listen(0, '127.0.0.1', resolve));
+        const stubUrl = `http://127.0.0.1:${(stub.address() as AddressInfo).port}`;
+
+        updateConfig(config => {
+            config.layout.desktop.push(
+                { id: 'seen-by-all', label: 'Public service', type: 'app-shortcut', url: `${stubUrl}/public`, config: {} },
+                { id: 'seen-by-admin', label: 'Private service', type: 'app-shortcut', adminOnly: true, url: `${stubUrl}/private`, config: {} },
+                { id: 'uptime', label: '', type: 'uptime-widget', config: {} },
+                { id: 'admin-uptime', label: '', type: 'uptime-widget', adminOnly: true, config: {} }
+            );
+        });
+
+        const registry = createRegistry();
+        const admin = { username: 'admin', role: 'admin' };
+        const signal = new AbortController().signal;
+
+        const history = await registry.resolveTopic('service.uptime', undefined, 'seen-by-all').read(signal) as Record<string, any>;
+        assert.equal(history.status, 'online');
+        assert.equal(history.uptime24h, 100);
+        assert.equal(history.beats.length, 1);
+        assert.equal(history.beats[0][1], 1);
+        assert.throws(() => registry.resolveTopic('service.uptime', undefined, 'seen-by-admin'), /Item not found/);
+
+        const guestList = registry.resolveTopic('uptime.overview', undefined, 'uptime');
+        const adminList = registry.resolveTopic('uptime.overview', admin, 'uptime');
+        // Each audience has a list of its own, so one can never be sent the other's
+        assert.notEqual(guestList.key, adminList.key);
+
+        const labels = async (source: typeof guestList) => (await source.read(signal) as Array<{ label: string }>).map(row => row.label);
+        assert.ok((await labels(guestList)).includes('Public service'));
+        assert.ok(!(await labels(guestList)).includes('Private service'));
+        assert.ok((await labels(adminList)).includes('Private service'));
+
+        // The list belongs to the Uptime widget: no other item, and no hidden widget, opens it
+        assert.throws(() => registry.resolveTopic('uptime.overview', undefined, 'seen-by-all'), /Item not found/);
+        assert.throws(() => registry.resolveTopic('uptime.overview', undefined, 'admin-uptime'), /Item not found/);
+
+        // Nothing changed state, so there is nothing to announce to either audience
+        assert.deepEqual(await registry.resolveTopic('service.alerts', undefined, undefined).read(signal), []);
+        assert.notEqual(
+            registry.resolveTopic('service.alerts', undefined, undefined).key,
+            registry.resolveTopic('service.alerts', admin, undefined).key
+        );
         stub.close();
     });
 });

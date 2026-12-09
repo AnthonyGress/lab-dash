@@ -890,11 +890,18 @@ export const AppContextProvider = ({ children }: Props) => {
                             }
 
                             // Add health check properties if they exist
-                            if (foundGroupItem.healthUrl) {
+                            if (foundGroupItem.healthUrl || foundGroupItem.healthCheckType === 'none') {
                                 dashboardItem.config = {
                                     ...dashboardItem.config,
                                     healthUrl: foundGroupItem.healthUrl,
                                     healthCheckType: foundGroupItem.healthCheckType
+                                };
+                            }
+
+                            if (foundGroupItem.notifyOnStatusChange) {
+                                dashboardItem.config = {
+                                    ...dashboardItem.config,
+                                    notifyOnStatusChange: true
                                 };
                             }
 

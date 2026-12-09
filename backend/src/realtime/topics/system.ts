@@ -5,7 +5,7 @@ import { Registry } from '../registry';
 const SYSTEM_WIDGET_TYPES = ['system-monitor-widget', 'disk-monitor-widget'];
 
 export const registerSystemTopics = (registry: Registry): void => {
-    // CPU, memory, temperature and network throughput of the host
+    // CPU, memory, temperature, network throughput and graphics card of the host
     registry.topic('system.metrics', (principal, itemId) => {
         const item = resolveItem(principal, itemId, SYSTEM_WIDGET_TYPES);
         const configured = item.config?.networkInterface;
@@ -20,7 +20,7 @@ export const registerSystemTopics = (registry: Registry): void => {
 
                 // Sent every 5 seconds: only what the widget shows (the full report
                 // carries the CPU flag list, cache sizes and more)
-                const { cpu, system, memory, disk, network } = info;
+                const { cpu, system, memory, disk, network, gpu } = info;
                 return {
                     cpu: cpu && {
                         currentLoad: cpu.currentLoad,
@@ -51,7 +51,8 @@ export const registerSystemTopics = (registry: Registry): void => {
                         use: entry.use,
                         mount: entry.mount
                     })),
-                    network
+                    network,
+                    gpu
                 };
             }
         };

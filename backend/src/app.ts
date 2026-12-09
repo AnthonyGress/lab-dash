@@ -56,6 +56,10 @@ export const createApp = (rootDir: string): Application => {
             if (filePath.includes(`${path.sep}assets${path.sep}`)) {
                 res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
             }
+            // A browser must always find the current service worker, or it keeps running an old one
+            if (path.basename(filePath) === 'sw.js') {
+                res.setHeader('Cache-Control', 'no-cache');
+            }
         }
     }));
     app.get('*', (req, res) => {

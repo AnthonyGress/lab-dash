@@ -19,6 +19,7 @@ import { MarkdownToolbar } from '../../src/components/dashboard/base-items/widge
 import { NotesWidget } from '../../src/components/dashboard/base-items/widgets/NotesWidget/NotesWidget';
 import { StatusIndicator } from '../../src/components/dashboard/base-items/widgets/StatusIndicator';
 import { WidgetContainer } from '../../src/components/dashboard/base-items/widgets/WidgetContainer';
+import { realtime } from '../../src/realtime/socket';
 import { ITEM_TYPE } from '../../src/types';
 
 describe('app shortcuts', () => {
@@ -161,6 +162,21 @@ describe('widget containers', () => {
         expect(screen.getByTestId('KeyboardArrowDownIcon')).toBeTruthy();
     });
 
+    it('shows no status dot and watches nothing when the health check is disabled', () => {
+        setLive('service.health', 'svc-off', { data: { status: 'online' } });
+        vi.mocked(realtime.watch).mockClear();
+
+        const { rerender } = renderWithProviders(<StatusIndicator itemId='svc-off' url='http://up.local' healthCheckType='none' />);
+
+        expect(screen.queryByTestId('KeyboardArrowUpIcon')).toBeNull();
+        expect(realtime.watch).not.toHaveBeenCalled();
+
+        // Enabling the check again brings the dot and the subscription back
+        rerender(<StatusIndicator itemId='svc-off' url='http://up.local' healthCheckType='http' />);
+        expect(screen.getByTestId('KeyboardArrowUpIcon')).toBeTruthy();
+        expect(realtime.watch).toHaveBeenCalledWith('service.health', 'svc-off', expect.any(Function));
+    });
+
     it('renders the dual container around its children with an edit menu', () => {
         renderWithProviders(<DualWidgetContainer editMode id='d'><span>two halves</span></DualWidgetContainer>);
 
@@ -227,8 +243,9 @@ describe('notes widget', () => {
         renderWithProviders(<NotesWidget config={{ displayName: 'Scratchpad' }} />);
 
         expect(screen.getByText('Scratchpad')).toBeTruthy();
-        expect(screen.getByText('Loading notes...')).toBeTruthy();
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
         expect(await screen.findByText('No notes yet')).toBeTruthy();
+        expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
         expect(screen.getByText('Notes (0)')).toBeTruthy();
         expect(screen.queryByLabelText('New note')).toBeNull();
     });

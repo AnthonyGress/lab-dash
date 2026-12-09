@@ -350,6 +350,31 @@ export class DashApi {
         }
     }
 
+    /** The key a browser needs to subscribe to this server's notifications */
+    public static async getPushKey(): Promise<string> {
+        const res = await axios.get(`${BACKEND_URL}/api/push/key`, { withCredentials: true });
+        return res.data.publicKey;
+    }
+
+    /** Subscribes a device of the logged-in account; `subscription` is `PushSubscription.toJSON()` */
+    public static async savePushSubscription(subscription: PushSubscriptionJSON): Promise<void> {
+        await axios.post(`${BACKEND_URL}/api/push/subscriptions`, subscription, { withCredentials: true });
+    }
+
+    public static async deletePushSubscription(endpoint: string): Promise<void> {
+        await axios.delete(`${BACKEND_URL}/api/push/subscriptions`, { data: { endpoint }, withCredentials: true });
+    }
+
+    /** Has the server send a notification to one device. Rejects with the server's message when it could not. */
+    public static async sendTestPush(endpoint: string): Promise<void> {
+        try {
+            await axios.post(`${BACKEND_URL}/api/push/test`, { endpoint }, { withCredentials: true });
+        } catch (error) {
+            const message = axios.isAxiosError(error) ? error.response?.data?.message : undefined;
+            throw new Error(message || 'Could not send the notification');
+        }
+    }
+
     public static async uploadBackgroundImage(file: File): Promise<UploadImageResponse | null> {
         try {
             const formData = new FormData();

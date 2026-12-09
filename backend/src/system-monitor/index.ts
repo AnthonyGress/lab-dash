@@ -1,5 +1,7 @@
 import si, { Systeminformation } from 'systeminformation';
 
+import { getAmdGpus, GpuInfo } from './gpu';
+import { getHostOs } from './host-os';
 import { SysteminformationResponse } from '../types/system-information-response';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -29,18 +31,25 @@ const cached = <T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<
 /** Mounted filesystems and their usage. Changes slowly, so it is read at most every 30 seconds. */
 export const getDiskInfo = (): Promise<Systeminformation.FsSizeData[]> => cached('fsSize', 30_000, () => si.fsSize());
 
+/** The OS of the host: in a container the local reading describes the image instead. */
+const getOsInfo = async (): Promise<Systeminformation.OsData> => {
+    const [os, hostOs] = await Promise.all([si.osInfo(), getHostOs()]);
+    return hostOs ? { ...os, ...hostOs } : os;
+};
+
 // One collection serves every caller within the same second (several widgets, several tabs)
 const collect = () => cached('snapshot', 1000, () => Promise.allSettled([
     cached('cpu', HOUR_MS, () => si.cpu()),
     si.cpuTemperature(),
     si.currentLoad(),
-    cached('osInfo', HOUR_MS, () => si.osInfo()),
+    cached('osInfo', HOUR_MS, getOsInfo),
     Promise.resolve(si.time()), // synchronous
     getDiskInfo(),
     si.mem(),
     cached('memLayout', HOUR_MS, () => si.memLayout()),
     si.networkStats(),
-    cached('networkInterfaces', 60_000, () => si.networkInterfaces())
+    cached('networkInterfaces', 60_000, () => si.networkInterfaces()),
+    getAmdGpus()
 ]));
 
 export const getSystemInfo = async (networkInterface?: string): Promise<SysteminformationResponse | null> => {
@@ -58,6 +67,7 @@ export const getSystemInfo = async (networkInterface?: string): Promise<Systemin
         const memoryLayout = results[7].status === 'fulfilled' ? (results[7].value as Systeminformation.MemLayoutData[]) : null;
         const networkInfo = results[8].status === 'fulfilled' ? (results[8].value as Systeminformation.NetworkStatsData[]) : null;
         const networkInterfaces = results[9].status === 'fulfilled' ? (results[9].value as Systeminformation.NetworkInterfacesData[]) : null;
+        const gpus = results[10].status === 'fulfilled' ? (results[10].value as GpuInfo[]) : [];
 
         // construct return objects
         const cpu = cpuInfo
@@ -156,7 +166,7 @@ export const getSystemInfo = async (networkInterface?: string): Promise<Systemin
                 })
             : [];
 
-        return { cpu, system, memory, disk, network, networkInterfaces: allNetworkInterfaces };
+        return { cpu, system, memory, disk, network, networkInterfaces: allNetworkInterfaces, gpu: gpus[0] ?? null };
     } catch (e) {
         console.error('Error fetching system info:', e);
         return null;

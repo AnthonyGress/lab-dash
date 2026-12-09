@@ -28,12 +28,13 @@ const downloadSnapshot = (name: string, state = 'downloading') => ({
 });
 
 describe('download client widgets', () => {
-    it('shows that it is connecting until the server has logged in', () => {
+    it('shows a skeleton under its title until the server has logged in', () => {
         renderWithProviders(<QBittorrentWidget id='dl-connecting' config={{ host: 'nas', showLabel: true }} />);
 
         expect(screen.getByText('qBittorrent')).toBeTruthy();
-        expect(screen.getByText('Connecting...')).toBeTruthy();
-        expect(screen.getByRole('progressbar')).toBeTruthy();
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
+        expect(screen.queryByRole('progressbar')).toBeNull();
+        expect(screen.queryByText('Authentication failed')).toBeNull();
         expect(screen.queryByText('Retry')).toBeNull();
     });
 
@@ -173,15 +174,25 @@ describe('Sonarr and Radarr queue widgets', () => {
         expect(screen.getByText('Blocklist & Remove')).toBeTruthy();
     });
 
-    it('shows an empty queue while the statistics are still loading', () => {
-        renderWithProviders(
+    it('shows a skeleton in place of the queue and the statistics while they are loading', () => {
+        const { rerender } = renderWithProviders(
             <QueueManagementWidget serviceName='Radarr' isLoading queueItems={[]} showLabel
                 statistics={{ totalItems: 0, monitoredItems: 0, isLoading: true }} />
         );
 
         expect(screen.getByAltText('Radarr')).toBeTruthy();
-        expect(screen.getByText('No items in queue')).toBeTruthy();
-        expect(screen.getAllByText('...')).toHaveLength(2);
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
+        expect(screen.queryByText('Queue (0)')).toBeNull();
+
+        rerender(
+            <QueueManagementWidget serviceName='Radarr' isLoading={false} queueItems={[]} showLabel
+                statistics={{ totalItems: 12, monitoredItems: 7, isLoading: false }} />
+        );
+
+        expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
+        expect(screen.getByText('Queue (0)')).toBeTruthy();
+        expect(screen.getByText('12')).toBeTruthy();
+        expect(screen.getByText('7')).toBeTruthy();
     });
 });
 
@@ -200,9 +211,10 @@ describe('DNS blocker widgets', () => {
         expect(screen.getByText('Please configure the AdGuard Home widget in settings')).toBeTruthy();
     });
 
-    it('spins until the first statistics arrive', () => {
+    it('shows a skeleton until the first statistics arrive', () => {
         renderWithProviders(<PiholeWidget id='pihole-loading' config={{ host: 'pi.hole', _hasPassword: true }} />);
-        expect(screen.getByRole('progressbar')).toBeTruthy();
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
+        expect(screen.queryByText('Blocked Today')).toBeNull();
     });
 
     it('shows the Pi-hole statistics and pauses blocking from the menu', async () => {
@@ -288,9 +300,10 @@ describe('media server widget', () => {
         expect(screen.getAllByText('...')).toHaveLength(2);
     });
 
-    it('spins while the first sessions are loading', () => {
+    it('shows a skeleton while the first sessions are loading', () => {
         renderWithProviders(<MediaServerWidget id='media-loading' config={{ host: 'jf', _hasApiKey: true, showLabel: false }} />);
-        expect(screen.getByRole('progressbar')).toBeTruthy();
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
+        expect(screen.queryByText('Watching (0)')).toBeNull();
         expect(screen.queryByText('Jellyfin')).toBeNull();
     });
 
@@ -521,9 +534,10 @@ describe('media request manager widget', () => {
         expect(screen.getByText('No requests found')).toBeTruthy();
     });
 
-    it('spins while the requests are loading and shows a configuration error', () => {
+    it('shows a skeleton while the requests are loading and shows a configuration error', () => {
         const { rerender } = renderWithProviders(<MediaRequestManagerWidget id='req-loading' service='overseerr' host='ov' port='5055' _hasApiKey />);
-        expect(screen.getByRole('progressbar')).toBeTruthy();
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
+        expect(screen.queryByText('No requests found')).toBeNull();
 
         rerender(<MediaRequestManagerWidget id='req-loading' service='overseerr' host='ov' port='5055' _hasApiKey error='API key rejected' />);
         expect(screen.getByText('Configuration Error')).toBeTruthy();

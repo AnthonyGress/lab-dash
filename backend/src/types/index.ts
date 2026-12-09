@@ -42,6 +42,11 @@ export type Config = {
     showInternetIndicator?: boolean;
     showIP?: boolean;
     ipDisplayType?: 'wan' | 'lan' | 'both';
+    /** How often services are checked, and how many failed checks in a row count as down */
+    monitoring?: {
+        intervalSeconds?: number;
+        retries?: number;
+    };
 }
 
 export type Note = {

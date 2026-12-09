@@ -1,4 +1,4 @@
-import { Box, Button, CircularProgress, Grid2 as Grid, Menu, MenuItem, Paper, Typography } from '@mui/material';
+import { Box, Button, Grid2 as Grid, Menu, MenuItem, Paper, Typography } from '@mui/material';
 import { useState } from 'react';
 import { FaPercentage } from 'react-icons/fa';
 import { FaShield } from 'react-icons/fa6';
@@ -8,6 +8,7 @@ import { BACKEND_URL } from '../../../../../constants/constants';
 import { useAppContext } from '../../../../../context/useAppContext';
 import { useDnsBlocker } from '../../../../../hooks/useDnsBlocker';
 import { formatNumber } from '../../../../../utils/utils';
+import { DnsBlockerSkeleton } from '../WidgetSkeletons';
 
 type AdGuardWidgetConfig = {
     host?: string;
@@ -131,17 +132,7 @@ export const AdGuardWidget = (props: { config?: AdGuardWidgetConfig; id?: string
 
     // Loading state - matches Pi-hole widget exactly
     if (isLoading && !stats.domains_being_blocked) {
-        return (
-            <Box sx={{
-                height: '100%',
-                width: '100%',
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center'
-            }}>
-                <CircularProgress size={30} />
-            </Box>
-        );
+        return <DnsBlockerSkeleton showLabel={adguardConfig.showLabel} showAction={!editMode} />;
     }
 
     // Convert percentage to number if it's a string (matches Pi-hole widget)

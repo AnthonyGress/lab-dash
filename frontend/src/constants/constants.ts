@@ -18,3 +18,5 @@ export const FIFTEEN_MIN_IN_MS = 900000;
 export const TWO_MIN_IN_MS = 120000;
 export const THIRTY_SEC_IN_MS = 30000;
 export const TWENTY_SEC_IN_MS = 20000;
+
+export const BUG_REPORT_URL = 'https://github.com/AnthonyGress/lab-dash/issues/new?template=bug_report.md';

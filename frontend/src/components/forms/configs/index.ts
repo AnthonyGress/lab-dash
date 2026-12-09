@@ -1,6 +1,7 @@
 export { WeatherWidgetConfig } from './WeatherWidgetConfig';
 export { SystemMonitorWidgetConfig } from './SystemMonitorWidgetConfig';
 export { DiskMonitorWidgetConfig } from './DiskMonitorWidgetConfig';
+export { UptimeWidgetConfig } from './UptimeWidgetConfig';
 export { PiholeWidgetConfig } from './PiholeWidgetConfig';
 export { AdGuardWidgetConfig } from './AdGuardWidgetConfig';
 export { DownloadClientWidgetConfig } from './DownloadClientWidgetConfig';

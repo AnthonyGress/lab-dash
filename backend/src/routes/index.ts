@@ -5,6 +5,7 @@ import { authRoute } from './auth.route';
 import { configRoute } from './config.route';
 import { healthRoute } from './health.route';
 import { notesRoute } from './notes.route';
+import { pushRoute } from './push.route';
 import { systemRoute } from './system.route';
 import { timezoneRoute } from './timezone.route';
 import { uploadsRoute } from './uploads.route';
@@ -38,6 +39,9 @@ router.use('/uploads', apiLimiter, uploadsRoute);
 
 // Notes routes
 router.use('/notes', apiLimiter, notesRoute);
+
+// Notification subscriptions of the caller's devices
+router.use('/push', apiLimiter, pushRoute);
 
 router.use('/auth', authLimiter, authRoute);
 

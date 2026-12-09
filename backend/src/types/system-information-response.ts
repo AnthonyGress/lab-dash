@@ -1,5 +1,7 @@
 import { Systeminformation } from 'systeminformation';
 
+import { GpuInfo } from '../system-monitor/gpu';
+
 export type SysteminformationResponse = {
  cpu: {
     currentLoad: number;
@@ -70,5 +72,7 @@ export type SysteminformationResponse = {
     rx_sec: number;
     tx_sec: number;
  }>;
+ /** The AMD graphics card, when the host has one */
+ gpu: GpuInfo | null;
 }
 

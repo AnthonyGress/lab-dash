@@ -484,6 +484,12 @@ export const createWidgetConfig = async (
             displayName: data.displayName || 'Notes',
             defaultNoteFontSize: data.defaultNoteFontSize || '16px'
         };
+    } else if (widgetType === ITEM_TYPE.UPTIME_WIDGET) {
+        return {
+            showLabel: data.showLabel !== undefined ? data.showLabel : true,
+            displayName: data.uptimeName?.trim() || 'Uptime',
+            showResponseTime: data.showResponseTime !== false
+        };
     }
 
     return {};

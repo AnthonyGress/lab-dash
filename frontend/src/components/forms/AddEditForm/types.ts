@@ -1,10 +1,13 @@
+import { HealthCheckType } from '../../../types';
+
 export type FormValues = {
     shortcutName?: string;
     pageName?: string;
     itemType: string;
     url?: string;
     healthUrl?: string;
-    healthCheckType?: 'http' | 'ping';
+    healthCheckType?: HealthCheckType;
+    notifyOnStatusChange?: boolean;
     icon?: { path: string; name: string; source?: string } | null;
     showLabel?: boolean;
     widgetType?: string;
@@ -79,6 +82,10 @@ export type FormValues = {
     // Notes widget
     displayName?: string;
     defaultNoteFontSize?: string;
+
+    // Uptime widget
+    uptimeName?: string;
+    showResponseTime?: boolean;
 
     // Torrent client widget
     torrentClient?: string;

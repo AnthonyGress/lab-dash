@@ -5,7 +5,7 @@ import { Registry } from './registry';
 import { registerArrTopics } from './topics/arr';
 import { registerDnsBlockerTopics } from './topics/dns-blockers';
 import { registerDownloadClientTopics } from './topics/download-clients';
-import { registerHealthTopics } from './topics/health';
+import { pushMonitorChanges, registerHealthTopics } from './topics/health';
 import { registerMediaTopics } from './topics/media';
 import { registerSystemTopics } from './topics/system';
 import { registerWeatherTopics } from './topics/weather';
@@ -27,4 +27,9 @@ export const createRegistry = (): Registry => {
 export const attachRealtime = (
     server: Server,
     options: Partial<GatewayOptions> = {}
-): RealtimeGateway => new RealtimeGateway(server, { registry: createRegistry(), ...options });
+): RealtimeGateway => {
+    const gateway = new RealtimeGateway(server, { registry: createRegistry(), ...options });
+    // A service going down reaches open dashboards at once instead of at the next poll
+    pushMonitorChanges(gateway.hub);
+    return gateway;
+};

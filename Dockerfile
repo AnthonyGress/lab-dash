@@ -11,13 +11,23 @@ FROM node:${NODE_VERSION_32BIT}-slim AS node-arm
 # TARGETARCH is set by BuildKit to the architecture being built: amd64, arm64 or arm
 FROM node-${TARGETARCH} AS node-base
 
+# The build stages run on the machine doing the build (BUILDPLATFORM), not on the
+# architecture being built. Their output is the same for every architecture, a JS
+# bundle and static files, so a multi-arch build compiles it natively instead of
+# running npm and the compilers under QEMU emulation, which is slow and crashes.
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-slim AS build-amd64
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-slim AS build-arm64
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION_32BIT}-slim AS build-arm
+# BUILDARCH is set by BuildKit to the architecture of the machine doing the build
+FROM build-${BUILDARCH} AS build-base
+
 # Build (Backend)
-FROM node-base AS backend-build
+FROM build-base AS backend-build
 
 WORKDIR /usr/src/app
 COPY ./backend ./
 
-# Check architecture and install Python 3 for ARM
+# Install Python 3 when the build machine itself is 32-bit ARM, to compile native modules
 RUN apt-get update && \
     ARCH=$(uname -m) && \
     echo "Detected architecture: $ARCH" && \
@@ -32,7 +42,7 @@ RUN npm install --omit-optional
 RUN npm run build
 
 # Build (Frontend)
-FROM node-base AS frontend-build
+FROM build-base AS frontend-build
 WORKDIR /usr/src/app
 # Copy root package.json for version access
 COPY ./package.json ../package.json

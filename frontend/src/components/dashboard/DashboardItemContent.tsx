@@ -21,6 +21,7 @@ import { SabnzbdWidget } from './base-items/widgets/SabnzbdWidget';
 import { SonarrWidget } from './base-items/widgets/SonarrWidget';
 import { SystemMonitorWidget } from './base-items/widgets/SystemMonitorWidget/SystemMonitorWidget';
 import { TransmissionWidget } from './base-items/widgets/TransmissionWidget';
+import { UptimeWidget } from './base-items/widgets/UptimeWidget';
 import { WeatherWidget } from './base-items/widgets/WeatherWidget';
 import { WidgetContainer } from './base-items/widgets/WidgetContainer';
 
@@ -96,6 +97,8 @@ export const DashboardItemContent = React.memo(({ item, editMode, onDelete, onEd
         return contained(<SonarrWidget config={config} id={id} />);
     case ITEM_TYPE.RADARR_WIDGET:
         return contained(<RadarrWidget config={config} id={id} />);
+    case ITEM_TYPE.UPTIME_WIDGET:
+        return contained(<UptimeWidget config={config} id={id} />);
     case ITEM_TYPE.MEDIA_REQUEST_MANAGER_WIDGET:
         return contained(
             <MediaRequestManagerWidget

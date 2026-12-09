@@ -1,4 +1,4 @@
-import { Box, Button, CircularProgress, Grid2 as Grid, Menu, MenuItem, Paper, Typography } from '@mui/material';
+import { Box, Button, Grid2 as Grid, Menu, MenuItem, Paper, Typography } from '@mui/material';
 import { useState } from 'react';
 import { FaGlobe, FaList, FaPercentage } from 'react-icons/fa';
 import { MdBlockFlipped, MdPause, MdPlayArrow } from 'react-icons/md';
@@ -7,6 +7,7 @@ import { BACKEND_URL } from '../../../../../constants/constants';
 import { useAppContext } from '../../../../../context/useAppContext';
 import { useDnsBlocker } from '../../../../../hooks/useDnsBlocker';
 import { formatNumber } from '../../../../../utils/utils';
+import { DnsBlockerSkeleton } from '../WidgetSkeletons';
 
 type PiholeWidgetConfig = {
     host?: string;
@@ -199,17 +200,7 @@ export const PiholeWidget = (props: { config?: PiholeWidgetConfig; id?: string }
     }
 
     if (isLoading && !stats.domains_being_blocked) {
-        return (
-            <Box sx={{
-                height: '100%',
-                width: '100%',
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center'
-            }}>
-                <CircularProgress size={30} />
-            </Box>
-        );
+        return <DnsBlockerSkeleton showLabel={piholeConfig.showLabel} showAction={!editMode} />;
     }
 
     // Convert percentage to number if it's a string

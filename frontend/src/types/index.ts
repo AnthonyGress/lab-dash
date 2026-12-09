@@ -12,6 +12,7 @@ export enum ITEM_TYPE {
     NOTES_WIDGET = 'notes-widget',
     SONARR_WIDGET = 'sonarr-widget',
     RADARR_WIDGET = 'radarr-widget',
+    UPTIME_WIDGET = 'uptime-widget',
     DUAL_WIDGET = 'dual-widget',
     GROUP_WIDGET = 'group-widget',
     APP_SHORTCUT = 'app-shortcut',
@@ -57,6 +58,9 @@ export type DashboardGridPlacement = {
     rects: Partial<Record<GridBreakpoint, GridRect>>;
 };
 
+/** How a shortcut's online dot is checked. 'none' turns the check off. */
+export type HealthCheckType = 'http' | 'ping' | 'none';
+
 export type NewItem = {
     name?: string;
     icon?: { path: string; name: string; source?: string };
@@ -69,6 +73,8 @@ export type NewItem = {
         temperatureUnit?: string;
         healthUrl?: string;
         healthCheckType?: string;
+        /** Tell subscribed devices when this service goes down or comes back */
+        notifyOnStatusChange?: boolean;
         // Security flags for sensitive data
         _hasApiToken?: boolean;
         _hasPassword?: boolean;
@@ -115,6 +121,11 @@ export type Config = {
     lastSeenVersion?: string;
     defaultNoteFontSize?: string;
     themeColor?: string;
+    /** How often services are checked, and how many failed checks in a row count as down */
+    monitoring?: {
+        intervalSeconds?: number;
+        retries?: number;
+    };
 }
 
 export type UploadImageResponse = {
@@ -142,6 +153,8 @@ export type DashboardItem = {
         temperatureUnit?: string;
         healthUrl?: string;
         healthCheckType?: string;
+        /** Tell subscribed devices when this service goes down or comes back */
+        notifyOnStatusChange?: boolean;
         // Security flags for sensitive data
         _hasApiToken?: boolean;
         _hasPassword?: boolean;

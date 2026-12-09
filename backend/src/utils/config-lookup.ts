@@ -1,6 +1,7 @@
-import { getConfig } from '../services/config-store';
-import { DashboardItem } from '../types';
 import { decrypt, isEncrypted } from './crypto';
+import { getConfig } from '../services/config-store';
+import { HealthTarget, resolveHealthTarget } from '../services/health';
+import { DashboardItem } from '../types';
 
 type ItemMatch = {
     item: DashboardItem;
@@ -78,6 +79,64 @@ export const findItemById = (itemId: string): DashboardItem | null => {
  */
 export const isItemPublic = (itemId: string): boolean => {
     return findItemMatches(itemId).some(match => match.isPublic);
+};
+
+/** A saved item whose service is checked for being online. */
+export type MonitoredItem = {
+    id: string;
+    label: string;
+    /** Path of the item's icon, as the dashboard shows it */
+    icon?: string;
+    target: HealthTarget;
+    /** The owner asked to be told when this service goes down or comes back */
+    notify: boolean;
+    /** A guest can see the item in at least one layout */
+    isPublic: boolean;
+};
+
+const targetName = ({ type, target }: HealthTarget): string => {
+    if (type === 'ping') return target;
+    try {
+        return new URL(target).host;
+    } catch {
+        return target;
+    }
+};
+
+/**
+ * Every saved item with a health check that is not turned off, each once: the same
+ * item is usually saved in both the desktop and the mobile layout.
+ */
+export const listMonitoredItems = (): MonitoredItem[] => {
+    const items = new Map<string, MonitoredItem>();
+
+    walkItems((item, isPublic) => {
+        if (typeof item?.id !== 'string' || !item.id) return;
+
+        const known = items.get(item.id);
+        if (known) {
+            known.isPublic = known.isPublic || isPublic;
+            return;
+        }
+
+        const target = resolveHealthTarget(item);
+        if (!target || target === 'disabled') return;
+
+        // Group children keep their fields on the item itself, under other names
+        const label = [item.label, item.name].find(value => typeof value === 'string' && value.trim());
+        const icon = typeof item.icon === 'string' ? item.icon : item.icon?.path;
+
+        items.set(item.id, {
+            id: item.id,
+            label: label ? String(label).trim() : targetName(target),
+            icon: typeof icon === 'string' && icon ? icon : undefined,
+            target,
+            notify: (item.config?.notifyOnStatusChange ?? item.notifyOnStatusChange) === true,
+            isPublic
+        });
+    });
+
+    return [...items.values()];
 };
 
 const normalizeMac = (mac: unknown): string => String(mac ?? '').toLowerCase().replace(/-/g, ':');

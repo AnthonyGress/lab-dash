@@ -36,6 +36,10 @@ spec:
             - name: sys-ro
               mountPath: /sys
               readOnly: true
+            # Shows the node's OS in System Monitor instead of the container's
+            - name: host-os-release
+              mountPath: /host/etc/os-release
+              readOnly: true
       volumes:
         - name: config
           persistentVolumeClaim:
@@ -49,3 +53,9 @@ spec:
         - name: sys-ro
           hostPath:
             path: /sys
+        # FileOrCreate: a node without /etc/os-release gets an empty one instead of a pod that
+        # cannot start. Lab Dash treats an empty file as missing and shows the container's OS.
+        - name: host-os-release
+          hostPath:
+            path: /etc/os-release
+            type: FileOrCreate

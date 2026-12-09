@@ -1,7 +1,9 @@
-import { Box, CardContent, Grid2 as Grid, Tooltip, Typography, useMediaQuery } from '@mui/material';
+import { Box, CardContent, Grid2 as Grid, Skeleton, Tooltip, Typography, useMediaQuery } from '@mui/material';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FaHdd } from 'react-icons/fa';
 
+import { loadingProps } from './loadingProps';
+import { TextSkeleton } from './WidgetSkeletons';
 import { useLiveData } from '../../../../hooks/useLiveData';
 import { theme } from '../../../../theme/theme';
 
@@ -100,6 +102,42 @@ export const DiskMonitorWidget = ({ config, id }: DiskMonitorWidgetProps) => {
     };
 
     const gridDisks = displayDisks.slice(0, getMaxDisks());
+
+    // The settings say which disks will show, so each one gets a placeholder until the readings arrive
+    const pendingDisks = isLoading ? selectedDisks.slice(0, getMaxDisks()) : [];
+
+    // 2x2 and 2x4 have two columns, 1x5 has one
+    const gridSize = layout === '1x5' ? 12 : 6;
+
+    // Single column: everything left aligned. Two columns: each one against its own edge.
+    const getAlignment = (index: number) => (layout === '1x5' || index % 2 === 0 ? 'flex-start' : 'flex-end');
+
+    const DiskItemSkeleton = ({ showMountPath }: { showMountPath?: boolean }) => (
+        <Box
+            sx={{
+                p: 1,
+                borderRadius: 1,
+                backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                width: '100%',
+                height: 'fit-content'
+            }}
+        >
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 0.5 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', flex: 1, minWidth: 0, gap: 1 }}>
+                    {showIcons && <Skeleton variant='rounded' width={16} height={16} sx={{ flexShrink: 0 }} />}
+                    <TextSkeleton width='40%' fontSize='0.7rem' lineHeight={1.57} sx={{ flexShrink: 1 }} />
+                    {showMountPath && <TextSkeleton width='25%' fontSize='0.6rem' sx={{ flexShrink: 1 }} />}
+                </Box>
+                <TextSkeleton width={32} fontSize='0.65rem' lineHeight={1.43} sx={{ ml: 1 }} />
+            </Box>
+            <Skeleton variant='rounded' height={3} sx={{ borderRadius: 2, mb: 0.3 }} />
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                <TextSkeleton width={60} fontSize='0.65rem' sx={{ flexShrink: 1 }} />
+                <TextSkeleton width={60} fontSize='0.65rem' sx={{ flexShrink: 1 }} />
+            </Box>
+        </Box>
+    );
 
     const DiskItem = ({ disk, diskConfig }: { disk: DiskInfo & { customName: string }, diskConfig: DiskSelection }) => {
         const mountPathRef = useRef<HTMLElement>(null);
@@ -347,12 +385,12 @@ export const DiskMonitorWidget = ({ config, id }: DiskMonitorWidgetProps) => {
                             {error}
                         </Typography>
                     </Box>
-                ) : (gridDisks.length === 0) ? (
+                ) : (gridDisks.length === 0 && pendingDisks.length === 0) ? (
                     <Box sx={{
                         color: 'rgba(255,255,255,0.5)',
                         fontSize: '0.85rem'
                     }}>
-                        {isLoading ? 'Loading disks...' : 'No disks configured'}
+                        No disks configured
                     </Box>
                 ) : (
                     <Box sx={{
@@ -366,33 +404,24 @@ export const DiskMonitorWidget = ({ config, id }: DiskMonitorWidgetProps) => {
                         <Grid container spacing={layout === '2x2' ? 0.75 : 1} sx={{
                             width: '100%',
                             maxWidth: '100%'
-                        }}>
+                        }} {...(pendingDisks.length > 0 ? loadingProps : {})}>
+                            {pendingDisks.map((pending, index) => (
+                                <Grid key={`${pending.mount}-${index}`} size={gridSize} sx={{
+                                    display: 'flex',
+                                    justifyContent: getAlignment(index),
+                                    alignItems: 'stretch',
+                                }}>
+                                    <DiskItemSkeleton showMountPath={pending.showMountPath} />
+                                </Grid>
+                            ))}
                             {gridDisks.map((disk, index) => {
-                                const getGridSize = () => {
-                                    switch (layout) {
-                                    case '2x2': return 6; // 2 columns
-                                    case '2x4': return 6; // 2 columns
-                                    case '1x5': return 12; // 1 column
-                                    default: return 6;
-                                    }
-                                };
-
-                                // Determine alignment based on position
-                                const getAlignment = () => {
-                                    if (layout === '1x5') return 'flex-start'; // All left aligned for single column
-
-                                    // For 2-column layouts (2x2, 2x4)
-                                    const isLeftColumn = index % 2 === 0;
-                                    return isLeftColumn ? 'flex-start' : 'flex-end';
-                                };
-
                                 // Find the disk configuration
                                 const diskConfig = selectedDisks.find(d => d.mount === disk.mount) || { mount: disk.mount, customName: disk.customName };
 
                                 return (
-                                    <Grid key={disk.mount} size={getGridSize()} sx={{
+                                    <Grid key={disk.mount} size={gridSize} sx={{
                                         display: 'flex',
-                                        justifyContent: getAlignment(),
+                                        justifyContent: getAlignment(index),
                                         alignItems: 'stretch',
                                     // minHeight: layout === '2x2' ? '60px' : layout === '1x5' ? '100%' : '100%'
                                     }}>
