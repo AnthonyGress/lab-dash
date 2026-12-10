@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.1
+
+### Fixed
+- **"Too many requests" errors that locked you out of the dashboard**: when the icon of a Sonarr, Radarr, Overseerr or Jellyseerr widget failed to load, the widget requested a missing fallback icon hundreds of times a second until the server's rate limit blocked every page and API call. A broken icon is now hidden instead, icons and the page itself no longer count toward the rate limit, and rate limit messages in the log now name the client's IP.
+
 ## 2.1.0
 
 ### Added
