@@ -1,5 +1,7 @@
 // Must stay first: .env has to be loaded before any module below reads SECRET
 import 'dotenv/config';
+// Second: copies the console to config/logs/lab-dash.log, before any module that may log or exit
+import './src/start-log-file';
 import { createServer } from 'http';
 
 import { createApp } from './src/app';
