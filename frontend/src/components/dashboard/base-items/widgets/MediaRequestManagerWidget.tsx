@@ -446,8 +446,9 @@ export const MediaRequestManagerWidget: React.FC<MediaRequestManagerWidgetProps>
                                     marginRight: '8px'
                                 }}
                                 onError={(e) => {
-                                    // Fallback to a generic icon if service icon not found
-                                    (e.target as HTMLImageElement).src = `${BACKEND_URL}/icons/generic.svg`;
+                                    // Hide the icon rather than swap in another: a fallback that also fails
+                                    // fires onError again and reloads forever, which trips the rate limiter
+                                    (e.target as HTMLImageElement).style.display = 'none';
                                 }}
                             />
                             <Typography variant={isMobile ? 'subtitle1' : 'h6'} sx={{ color: 'white' }}>

@@ -8,7 +8,7 @@ const logRateLimitHit = (req: Request, limiterName: string) => {
     const method = req.method;
     const path = req.originalUrl || req.url;
 
-    console.error(`Rate limit hit [${limiterName}] at ${timestamp}, Method: ${method}, Path: ${path}`);
+    console.error(`Rate limit hit [${limiterName}] at ${timestamp}, IP: ${ip}, Method: ${method}, Path: ${path}`);
 };
 
 // General API rate limiter - used as the default

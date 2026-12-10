@@ -66,6 +66,7 @@ services:
 | `VAPID_SUBJECT` | Optional. Contact address (`mailto:you@example.com` or an `https://` URL) sent to the browser vendors' push services with every notification, so they can reach whoever runs the server. Defaults to the address you open Lab Dash on, as `https://your-host-name` |
 | `PUSH_ALLOWED_HOSTS` | Optional. Comma-separated host names of additional push services a browser may subscribe with. The services of Chrome, Edge, Firefox and Safari are accepted without it |
 | `UPLOAD_DIRECTORY` | Optional. Folder for uploaded icons and backgrounds (default `public/uploads` inside the app folder, which the compose file mounts) |
+| `LOG_MAX_SIZE_MB` | Optional. Size in MB at which the log file in the config folder starts over, keeping the previous one as `lab-dash.log.1` (default `5`). `0` turns the log file off. See [Logs](#logs) |
 
 # Usage
 Lab Dash can aslo be accessed from any web browser via 
@@ -158,6 +159,15 @@ On a Jellyfin or Emby widget, an admin can open the ⋮ menu of a session and di
 - Lab Dash keeps the time itself, in `media-disabled-users.json` next to `config.json`. If Lab Dash is not running when the time is up, access comes back when it starts again.
 - The API key of the widget needs administrator rights on the media server. Keys created in the Jellyfin or Emby dashboard have them. Administrators of the media server cannot be disabled.
 - Not available for Plex: a Plex server has no switch to lock a user out.
+
+## Logs
+Everything Lab Dash logs is also written to `logs/lab-dash.log` in the config folder, `/docker/lab-dash/config/logs/lab-dash.log` with the compose file above. Each line starts with the time (UTC) and level, and each start of Lab Dash begins with `----- Lab Dash starting -----`. Because the config folder is mounted from the host, the log is kept when the container restarts or is recreated, so it still holds why the last run stopped, including a failed start such as a missing `SECRET` and the stack of a crash.
+
+- When the log reaches 5 MB it is renamed to `lab-dash.log.1`, replacing the one before, and a new log is started. Logs take at most about twice the limit on disk. Set `LOG_MAX_SIZE_MB` to change the limit, or to `0` to log only to the console.
+- `docker logs lab-dash` shows the same messages, for the current container only.
+- Logs can name the addresses of your services and of the devices that open the dashboard. Read them through before attaching them to a bug report.
+- If the config folder cannot be written, Lab Dash logs to the console only and says so at start.
+- If you mount only `config.json` instead of the whole folder, the log survives restarts but not recreating the container. Mount the folder, as the compose file does, to keep it.
 
 ## Running Docker compose file
 

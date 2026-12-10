@@ -35,21 +35,14 @@ export const createApp = (rootDir: string): Application => {
     })));
     // The frontend bundle and the config JSON shrink to about a third on the wire
     app.use(compression());
-    app.use(cookieParser());
-    // Config saves and imports carry the whole dashboard, far past the 100kb default
-    app.use('/api/config', express.json({ limit: '10mb' }));
-    app.use(express.json({ limit: '1mb' }));
-    app.use(express.urlencoded({ extended: true }));
 
-    // Apply general rate limiter to all requests
-    app.use(generalLimiter);
-
-    // Routes
+    // Static files are served before the rate limiter: one dashboard load fetches many icons and
+    // bundle files, and they must not spend the allowance that keeps the page and API reachable.
+    // A path with no file behind it falls through and is still counted below.
     app.use('/icon-list', express.static(iconListPath));
     // The icon set only changes when the app is upgraded
     app.use('/icons', express.static(iconsPath, { maxAge: '1d' }));
     app.use('/uploads', express.static(UPLOAD_DIRECTORY));
-    app.use('/api', rejectCrossSiteWrites, trackRequestOrigin, routes);
     app.use(express.static(path.join(rootDir, 'public'), {
         setHeaders: (res, filePath) => {
             // The build names these files after their content, so a given URL never changes
@@ -62,6 +55,17 @@ export const createApp = (rootDir: string): Application => {
             }
         }
     }));
+
+    app.use(cookieParser());
+    // Config saves and imports carry the whole dashboard, far past the 100kb default
+    app.use('/api/config', express.json({ limit: '10mb' }));
+    app.use(express.json({ limit: '1mb' }));
+    app.use(express.urlencoded({ extended: true }));
+
+    // Everything past the static files counts against the general limit
+    app.use(generalLimiter);
+
+    app.use('/api', rejectCrossSiteWrites, trackRequestOrigin, routes);
     app.get('*', (req, res) => {
         res.sendFile(path.join(rootDir, 'public', 'index.html'));
     });

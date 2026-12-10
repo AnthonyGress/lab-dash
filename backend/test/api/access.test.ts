@@ -426,6 +426,21 @@ describe('response delivery', () => {
         assert.equal(response.status, 200);
         assert.match(response.headers.get('cache-control') ?? '', /max-age=86400/);
     });
+
+    it('does not count icon loads against the rate limit', async () => {
+        const icon = fs.readdirSync(path.join(BACKEND_ROOT, 'node_modules/@loganmarchione/homelab-svg-assets/assets'))
+            .find(file => file.endsWith('.svg'));
+
+        const served = await fetch(`${baseUrl}/icons/${icon}`);
+        assert.equal(served.status, 200);
+        assert.equal(served.headers.get('ratelimit-limit'), null);
+
+        // A file that is not there falls through to the limiter, as the API does
+        const missing = await fetch(`${baseUrl}/icons/no-such-icon.svg`);
+        assert.notEqual(missing.headers.get('ratelimit-limit'), null);
+        const api = await fetch(`${baseUrl}/api/config`);
+        assert.notEqual(api.headers.get('ratelimit-limit'), null);
+    });
 });
 
 describe('credential encryption', () => {
