@@ -1,6 +1,6 @@
 import { getGroupGrid, GroupGrid, layoutGroupItems } from './group-grid';
-import { GroupItem } from '../types/group';
 import { DashboardItem, GridBreakpoint, GridPoint, GridRect, GridSize, ITEM_TYPE } from '../types';
+import { GroupItem } from '../types/group';
 
 /**
  * Layout maths for the dashboard grid. Every item occupies a rectangle of grid

@@ -1,4 +1,4 @@
-import { ServiceAlert, ServiceStatusName } from '../types/uptime';
+import { ServiceAlert, ServiceStatusName, UptimeRow } from '../types/uptime';
 
 export const STATUS_COLORS: Record<ServiceStatusName, string> = {
     online: '#4caf50',
@@ -59,4 +59,43 @@ export const describeAlerts = (alerts: ServiceAlert[]): string => {
     if (up.length === 0) return `${down.length} services are down: ${list(down)}`;
     if (down.length === 0) return `${up.length} services are back up: ${list(up)}`;
     return `Down: ${list(down)}. Back up: ${list(up)}`;
+};
+
+export type UptimeSort = 'dashboard' | 'name' | 'status' | 'uptime';
+
+// Whatever needs attention is at the top
+const STATUS_RANK: Record<ServiceStatusName, number> = { offline: 0, pending: 1, online: 2 };
+
+/** The ways the Uptime widget can order its services. Without a comparator, the order of the dashboard stands. */
+export const UPTIME_SORTS: Record<UptimeSort, { label: string; compare?: (a: UptimeRow, b: UptimeRow) => number }> = {
+    dashboard: { label: 'Dashboard order' },
+    name: {
+        label: 'Name',
+        compare: (a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true })
+    },
+    status: {
+        label: 'Status (down first)',
+        compare: (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status]
+    },
+    uptime: {
+        label: 'Uptime (lowest first)',
+        compare: (a, b) => (a.uptime24h ?? Infinity) - (b.uptime24h ?? Infinity) || 0
+    }
+};
+
+/**
+ * The rows that are on the dashboard being viewed, in the chosen order. `order`
+ * ranks the shortcuts of that dashboard. Rows that tie keep their place on the dashboard.
+ * Saved settings are untrusted, so an unknown `sort` means the dashboard order.
+ */
+export const arrangeUptimeRows = (rows: UptimeRow[], order: Map<string, number>, sort: string | undefined): UptimeRow[] => {
+    const placed = rows.flatMap(row => {
+        const ranks = row.itemIds.flatMap(id => order.get(id) ?? []);
+        return ranks.length > 0 ? [{ row, rank: Math.min(...ranks) }] : [];
+    });
+    placed.sort((a, b) => a.rank - b.rank);
+
+    const arranged = placed.map(({ row }) => row);
+    const compare = Object.prototype.hasOwnProperty.call(UPTIME_SORTS, sort ?? '') ? UPTIME_SORTS[sort as UptimeSort].compare : undefined;
+    return compare ? arranged.sort(compare) : arranged;
 };

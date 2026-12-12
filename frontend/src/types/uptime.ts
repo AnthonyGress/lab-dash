@@ -23,6 +23,8 @@ export type ServiceUptime = ServiceStatus & {
 /** One service in the `uptime.overview` stream. */
 export type UptimeRow = ServiceUptime & {
     id: string;
+    /** The shortcuts behind this row that the viewer may see */
+    itemIds: string[];
     label: string;
     icon?: string;
     notify: boolean;
