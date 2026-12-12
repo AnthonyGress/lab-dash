@@ -2,6 +2,9 @@
 
 ## 2.1.2
 
+### Changed
+- **Uptime widget follows the dashboard**: services are listed in the order their shortcuts appear, home first and then each page, top to bottom and left to right. Only services on the layout in view are listed: the desktop layout on a computer, the mobile layout on a phone. To order them another way, edit the widget and pick *Sort By*: *Name*, *Status (down first)* (the order until now) or *Uptime (lowest first)*.
+
 ### Fixed
 - **Shortcuts inside a group could not be edited**: in *Edit App Shortcut*, typing had no effect, dropdown options could not be picked and checkboxes did not change, because every click in the dialog was also taken as the start of dragging the group. On a slow connection, what had been typed could also disappear a few seconds later. Clicks in the dialog now only edit the shortcut.
 - **Changes typed in *Edit Page* or a grouped shortcut's dialog were lost** when the dashboard updated in the background, for example when the internet status changed or a phone was turned to the other orientation. They are now kept until you save or close the dialog.
