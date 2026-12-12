@@ -1,4 +1,5 @@
-import { getGroupGrid } from './group-grid';
+import { getGroupGrid, GroupGrid, layoutGroupItems } from './group-grid';
+import { GroupItem } from '../types/group';
 import { DashboardItem, GridBreakpoint, GridPoint, GridRect, GridSize, ITEM_TYPE } from '../types';
 
 /**
@@ -642,3 +643,35 @@ export const placeDashboardGridItem = (
 
     return withRect(placed, breakpoint, { ...findFreePoint(size, occupied), ...size });
 }, item);
+
+const cellIndex = (child: GroupItem, grid: GroupGrid): number => (child.cell?.y ?? 0) * grid.columns + (child.cell?.x ?? 0);
+
+/**
+ * Where each item sits when the dashboard is read like a page: layout by
+ * layout (home first, then each page), each top to bottom and left to right,
+ * and the shortcuts a group shows right after the group. An item that appears
+ * in more than one layout keeps its first place.
+ */
+export const getReadingOrder = (layouts: DashboardItem[][], breakpoint: GridBreakpoint): Map<string, number> => {
+    const ranks = new Map<string, number>();
+    const rank = (id: string) => {
+        if (!ranks.has(id)) ranks.set(id, ranks.size);
+    };
+
+    for (const layout of layouts) {
+        const placed = layoutDashboardGrid(layout, [breakpoint]).map((item, index) => ({ item, index, rect: getGridRect(item, breakpoint) }));
+        placed.sort((a, b) => (a.rect?.y ?? 0) - (b.rect?.y ?? 0) || (a.rect?.x ?? 0) - (b.rect?.x ?? 0) || a.index - b.index);
+
+        for (const { item } of placed) {
+            rank(item.id);
+            if (item.type !== ITEM_TYPE.GROUP_WIDGET) continue;
+
+            const grid = getGroupGrid(item.config);
+            const children = layoutGroupItems(item.config?.items ?? [], grid)
+                .slice(0, grid.limit)
+                .sort((a, b) => cellIndex(a, grid) - cellIndex(b, grid));
+            children.forEach(child => rank(child.id));
+        }
+    }
+    return ranks;
+};

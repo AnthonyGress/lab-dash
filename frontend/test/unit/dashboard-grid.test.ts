@@ -7,6 +7,7 @@ import {
     getGridConstraints,
     getGridRect,
     getGridRowCount,
+    getReadingOrder,
     layoutDashboardGrid,
     moveDashboardGridItem,
     placeDashboardGridItem,
@@ -524,5 +525,48 @@ describe('many moves and resizes in a row', () => {
             assertValidLayout(layout);
             assert.equal(layout.length, 40);
         }
+    });
+});
+
+describe('getReadingOrder', () => {
+    const order = (layouts: DashboardItem[][], breakpoint: GridBreakpoint = 'lg') =>
+        [...getReadingOrder(layouts, breakpoint)].sort((a, b) => a[1] - b[1]).map(([id]) => id);
+
+    it('ranks by grid position, not by position in the array', () => {
+        const layout = [
+            item('low', SHORTCUT, { lg: at(0, 8, 4, 4) }),
+            item('right', SHORTCUT, { lg: at(10, 0, 4, 4) }),
+            item('left', SHORTCUT, { lg: at(0, 0, 4, 4) }),
+        ];
+        assert.deepEqual(order([layout]), ['left', 'right', 'low']);
+    });
+
+    it('reads the home layout before the pages, and keeps the first place of a repeated item', () => {
+        const home = [item('h', SHORTCUT, { lg: at(0, 0, 4, 4) }), item('shared', SHORTCUT, { lg: at(4, 0, 4, 4) })];
+        const page = [item('shared', SHORTCUT, { lg: at(0, 0, 4, 4) }), item('p', SHORTCUT, { lg: at(4, 0, 4, 4) })];
+        assert.deepEqual(order([home, page]), ['h', 'shared', 'p']);
+    });
+
+    it('puts the shortcuts a group shows right after the group, in cell order', () => {
+        const child = (id: string, x: number, y: number) => ({ id, name: id, url: 'http://x.test', cell: { x, y } });
+        const group = {
+            ...item('g', ITEM_TYPE.GROUP_WIDGET, { lg: at(0, 0, 12, 12) }),
+            config: { maxItems: '2_2x1', items: [child('b', 1, 0), child('a', 0, 0), child('hidden', 0, 1)] },
+        };
+        const layout = [item('after', SHORTCUT, { lg: at(0, 20, 4, 4) }), group];
+        assert.deepEqual(order([layout]), ['g', 'a', 'b', 'after']);
+    });
+
+    it('ranks a layout saved before the grid existed in list order', () => {
+        assert.deepEqual(order([[item('one', SHORTCUT), item('two', SHORTCUT), item('three', SHORTCUT)]]), ['one', 'two', 'three']);
+    });
+
+    it('reads the layout of the breakpoint it is asked for', () => {
+        const layout = [
+            item('a', SHORTCUT, { lg: at(0, 0, 4, 4), xs: at(0, 8, 4, 4) }),
+            item('b', SHORTCUT, { lg: at(4, 0, 4, 4), xs: at(0, 0, 4, 4) }),
+        ];
+        assert.deepEqual(order([layout], 'lg'), ['a', 'b']);
+        assert.deepEqual(order([layout], 'xs'), ['b', 'a']);
     });
 });
