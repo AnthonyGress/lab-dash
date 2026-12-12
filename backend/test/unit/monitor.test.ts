@@ -154,6 +154,10 @@ describe('uptime monitor', () => {
         const guestRows = monitor.overview('public');
         assert.deepEqual(guestRows.map(row => [row.id, row.label, row.notify]), [['shown', 'Shown', false]]);
         assert.deepEqual(monitor.overview('admin').map(row => [row.label, row.notify]), [['Hidden', true], ['Other', false]]);
+
+        // Ids of hidden shortcuts are not sent to guests
+        assert.deepEqual(guestRows.map(row => row.itemIds), [['shown']]);
+        assert.deepEqual(monitor.overview('admin').map(row => row.itemIds), [['hidden', 'shown'], ['other']]);
     });
 
     it('follows the dashboard: new services are checked, removed ones forgotten', async () => {

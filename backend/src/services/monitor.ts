@@ -43,6 +43,8 @@ export type ServiceUptime = ServiceStatus & {
 
 export type OverviewRow = ServiceUptime & {
     id: string;
+    /** Every shortcut behind this row that the audience may see, so a viewer can place the row on its own layout */
+    itemIds: string[];
     label: string;
     icon?: string;
     notify: boolean;
@@ -289,7 +291,7 @@ export class UptimeMonitor {
         return entry && this.describe(entry, BEATS_KEPT);
     }
 
-    /** Every monitored service the audience may see, in the order of the dashboard. */
+    /** Every monitored service the audience may see. The widget decides the order. */
     overview(audience: Audience): OverviewRow[] {
         const rows: OverviewRow[] = [];
         for (const entry of this.entries.values()) {
@@ -298,6 +300,7 @@ export class UptimeMonitor {
 
             rows.push({
                 id: visible[0].id,
+                itemIds: visible.map(item => item.id),
                 label: visible[0].label,
                 icon: visible[0].icon,
                 notify: visible.some(item => item.notify),
