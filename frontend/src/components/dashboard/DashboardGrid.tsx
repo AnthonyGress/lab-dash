@@ -10,14 +10,14 @@ import {
     useSensor,
     useSensors,
 } from '@dnd-kit/core';
-import { Box, useMediaQuery } from '@mui/material';
+import { Box } from '@mui/material';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import shortid from 'shortid';
 
 import { useAppContext } from '../../context/useAppContext';
+import { useGridBreakpoint } from '../../hooks/useGridBreakpoint';
 import { COLORS } from '../../theme/styles';
-import { theme } from '../../theme/theme';
-import { DashboardItem, GridBreakpoint, GridPoint, GridRect, GridSize, ITEM_TYPE } from '../../types';
+import { DashboardItem, GridPoint, GridRect, GridSize, ITEM_TYPE } from '../../types';
 import {
     DASHBOARD_GRID_COLUMNS,
     DASHBOARD_GRID_GAP,
@@ -125,10 +125,7 @@ export const DashboardGrid: React.FC = () => {
     const [selectedItem, setSelectedItem] = useState<DashboardItem | null>(null);
     const [openEditModal, setOpenEditModal] = useState(false);
     const { dashboardLayout, setDashboardLayout, refreshDashboard, editMode, isAdmin, isLoggedIn, saveLayout } = useAppContext();
-    const isXs = useMediaQuery(theme.breakpoints.down('sm'));
-    const isSm = useMediaQuery(theme.breakpoints.down('md'));
-    const isMd = useMediaQuery(theme.breakpoints.down('lg'));
-    const breakpoint: GridBreakpoint = isXs ? 'xs' : isSm ? 'sm' : isMd ? 'md' : 'lg';
+    const breakpoint = useGridBreakpoint();
 
     const gridRef = useRef<HTMLDivElement | null>(null);
     const gestureRef = useRef<Gesture | null>(null);
