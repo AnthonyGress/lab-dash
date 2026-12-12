@@ -15,7 +15,7 @@ import { ToastManager } from '../../src/components/toast/ToastManager';
 import { HeartbeatBar } from '../../src/components/uptime/HeartbeatBar';
 import { disablePush, enablePush, getPushSupport, isPushEnabled, sendTestPush } from '../../src/notifications/push';
 import { realtime } from '../../src/realtime/socket';
-import { ITEM_TYPE } from '../../src/types';
+import { DashboardItem, GridBreakpoint, GridRect, ITEM_TYPE } from '../../src/types';
 import { Beat, ServiceAlert, UptimeRow } from '../../src/types/uptime';
 
 vi.mock('../../src/notifications/push', () => ({
@@ -32,6 +32,7 @@ const beats = (...results: Array<0 | 1 | 2>): Beat[] => results.map((result, ind
 
 const row = (id: string, status: UptimeRow['status'], extra: Partial<UptimeRow> = {}): UptimeRow => ({
     id,
+    itemIds: [id],
     label: id,
     status,
     since: NOW - 120_000,
@@ -114,7 +115,18 @@ describe('HeartbeatBar', () => {
     });
 });
 
+const shortcut = (id: string, rects: Partial<Record<GridBreakpoint, GridRect>>): DashboardItem => ({
+    id, label: id, type: ITEM_TYPE.APP_SHORTCUT, grid: { rects }
+});
+const cell = (x: number, y: number): GridRect => ({ x, y, w: 4, h: 4 });
+const listed = () => screen.getAllByTestId('uptime-row').map(node => node.textContent);
+
 describe('UptimeWidget', () => {
+    // Every service of these tests is on the dashboard, in the order of its name
+    const everyone = (...ids: string[]) => ({
+        dashboardLayout: ids.map((id, index) => shortcut(id, { lg: cell(index * 4, 0), xs: cell(0, index * 4) }))
+    });
+
     it('shows placeholders until the first list arrives', () => {
         renderWithProviders(<UptimeWidget id='uptime-loading' config={{ displayName: 'Services' }} />);
 
@@ -123,12 +135,14 @@ describe('UptimeWidget', () => {
         expect(realtime.watch).toHaveBeenCalledWith('uptime.overview', 'uptime-loading', expect.any(Function));
     });
 
-    it('lists the services with whatever is down first', () => {
+    it('lists the services with whatever is down first when asked', () => {
         setLive('uptime.overview', 'uptime', {
             data: [row('Plex', 'online'), row('NAS', 'offline', { notify: true }), row('Pi-hole', 'pending'), row('Sonarr', 'online', { uptime24h: 100 })]
         });
 
-        renderWithProviders(<UptimeWidget id='uptime' />);
+        renderWithProviders(<UptimeWidget id='uptime' config={{ sort: 'status' }} />, {
+            context: everyone('Plex', 'NAS', 'Pi-hole', 'Sonarr')
+        });
 
         expect(screen.getByText('Uptime')).toBeTruthy();
         expect(screen.getByText('3 of 4 up')).toBeTruthy();
@@ -147,7 +161,9 @@ describe('UptimeWidget', () => {
     it('leaves out the title and the response time when asked', () => {
         setLive('uptime.overview', 'uptime-plain', { data: [row('Plex', 'online')] });
 
-        renderWithProviders(<UptimeWidget id='uptime-plain' config={{ showLabel: false, showResponseTime: false }} />);
+        renderWithProviders(<UptimeWidget id='uptime-plain' config={{ showLabel: false, showResponseTime: false }} />, {
+            context: everyone('Plex')
+        });
 
         expect(screen.queryByText('Uptime')).toBeNull();
         expect(screen.queryByText('23 ms')).toBeNull();
@@ -159,18 +175,75 @@ describe('UptimeWidget', () => {
         setLive('uptime.overview', 'uptime-error', { error: 'Item not found' });
 
         const { rerender } = renderWithProviders(<UptimeWidget id='uptime-empty' />);
-        expect(screen.getByText(/No services are checked yet/)).toBeTruthy();
+        expect(screen.getByText(/No services on this dashboard are checked yet/)).toBeTruthy();
         expect(screen.getByText('0 of 0 up')).toBeTruthy();
 
         rerender(<UptimeWidget id='uptime-error' />);
         expect(screen.getByText('Item not found')).toBeTruthy();
     });
 
-    it('is offered when adding a widget, with a name and two toggles', () => {
-        renderInForm(form => <WidgetConfig formContext={form} widgetType={ITEM_TYPE.UPTIME_WIDGET} />, {
-            defaultValues: { uptimeName: 'Uptime', showLabel: true, showResponseTime: true }
+    it('lists the services in the order of the dashboard by default', () => {
+        setLive('uptime.overview', 'uptime-order', {
+            data: [row('A', 'online'), row('B', 'offline'), row('C', 'online')]
         });
 
+        renderWithProviders(<UptimeWidget id='uptime-order' />, {
+            context: { dashboardLayout: [shortcut('C', { lg: cell(0, 0) }), shortcut('A', { lg: cell(4, 0) }), shortcut('B', { lg: cell(0, 8) })] }
+        });
+
+        expect(listed()).toEqual([expect.stringMatching(/^C/), expect.stringMatching(/^A/), expect.stringMatching(/^BDown/)]);
+        expect(screen.getByText('2 of 3 up')).toBeTruthy();
+    });
+
+    it('lists the services of every page, home first, with the page on screen as it is now', () => {
+        setLive('uptime.overview', 'uptime-page', {
+            data: [row('Home', 'online'), row('OnPage', 'online'), row('Other', 'online')]
+        });
+        const page = { id: 'media', name: 'Media', layout: { desktop: [shortcut('OnPage', { lg: cell(0, 0) })], mobile: [] } };
+        const other = { id: 'other', name: 'Other', layout: { desktop: [shortcut('Other', { lg: cell(0, 0) })], mobile: [] } };
+
+        renderWithProviders(<UptimeWidget id='uptime-page' />, {
+            context: {
+                currentPageId: 'media',
+                dashboardLayout: [shortcut('OnPage', { lg: cell(0, 0) })],
+                config: emptyConfig({ layout: { desktop: [shortcut('Home', { lg: cell(0, 0) })], mobile: [] }, pages: [page, other] })
+            }
+        });
+
+        // Pages are read after home, and the page on screen counts with its live layout
+        expect(listed()).toEqual([expect.stringMatching(/^Home/), expect.stringMatching(/^OnPage/), expect.stringMatching(/^Other/)]);
+    });
+
+    it('lists only the mobile services on a small screen', () => {
+        setLive('uptime.overview', 'uptime-mobile', {
+            data: [row('Desk', 'online'), row('Phone', 'online')]
+        });
+        const desktopMatchMedia = window.matchMedia;
+        window.matchMedia = (query: string) => ({ ...desktopMatchMedia(query), matches: query.includes('max-width') });
+
+        try {
+            renderWithProviders(<UptimeWidget id='uptime-mobile' />, {
+                context: {
+                    dashboardLayout: [shortcut('Phone', { xs: cell(0, 0) })],
+                    config: emptyConfig({
+                        layout: { desktop: [shortcut('Desk', { lg: cell(0, 0) })], mobile: [shortcut('Phone', { xs: cell(0, 0) })] }
+                    })
+                }
+            });
+
+            expect(listed()).toEqual([expect.stringMatching(/^Phone/)]);
+            expect(screen.getByText('1 of 1 up')).toBeTruthy();
+        } finally {
+            window.matchMedia = desktopMatchMedia;
+        }
+    });
+
+    it('is offered when adding a widget, with a name, a sort and two toggles', () => {
+        renderInForm(form => <WidgetConfig formContext={form} widgetType={ITEM_TYPE.UPTIME_WIDGET} />, {
+            defaultValues: { uptimeName: 'Uptime', uptimeSort: 'name', showLabel: true, showResponseTime: true }
+        });
+
+        expect(screen.getByRole('combobox', { name: 'Sort By' }).textContent).toBe('Name');
         expect((screen.getByLabelText('Display Name') as HTMLInputElement).value).toBe('Uptime');
         expect((screen.getByRole('checkbox', { name: 'Show Label' }) as HTMLInputElement).checked).toBe(true);
         expect((screen.getByRole('checkbox', { name: 'Show Response Time' }) as HTMLInputElement).checked).toBe(true);

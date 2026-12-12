@@ -488,6 +488,7 @@ export const createWidgetConfig = async (
         return {
             showLabel: data.showLabel !== undefined ? data.showLabel : true,
             displayName: data.uptimeName?.trim() || 'Uptime',
+            sort: data.uptimeSort || 'dashboard',
             showResponseTime: data.showResponseTime !== false
         };
     }

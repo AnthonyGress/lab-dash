@@ -1,7 +1,10 @@
 import { Grid2 as Grid } from '@mui/material';
 import { UseFormReturn } from 'react-hook-form';
-import { CheckboxElement, TextFieldElement } from 'react-hook-form-mui';
+import { CheckboxElement, SelectElement, TextFieldElement } from 'react-hook-form-mui';
 
+import { COLORS } from '../../../theme/styles';
+import { theme } from '../../../theme/theme';
+import { UPTIME_SORTS } from '../../../utils/uptime';
 import { FormValues } from '../AddEditForm/types';
 
 interface UptimeWidgetConfigProps {
@@ -14,7 +17,24 @@ const checkboxSx = {
     '& .MuiSvgIcon-root': { fontSize: 30 }
 };
 
-// The services themselves are not chosen here: the widget lists every shortcut that has a health check
+const sortOptions = Object.entries(UPTIME_SORTS).map(([id, { label }]) => ({ id, label }));
+
+const selectSx = {
+    '& .MuiOutlinedInput-root': {
+        '& fieldset': { borderColor: theme.palette.text.primary },
+        '.MuiSvgIcon-root ': { fill: theme.palette.text.primary },
+        '&:hover fieldset': { borderColor: 'primary.main' },
+        '&.Mui-focused fieldset': { borderColor: 'primary.main' },
+    },
+    width: '100%',
+    '& .MuiMenuItem-root:hover': { backgroundColor: `${COLORS.LIGHT_GRAY_HOVER} !important` },
+    '& .MuiMenuItem-root.Mui-selected, & .MuiMenuItem-root.Mui-selected:hover': {
+        backgroundColor: 'primary.main !important',
+        color: 'white',
+    }
+};
+
+// The services themselves are not chosen here: the widget lists the shortcuts of the dashboard that have a health check
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const UptimeWidgetConfig = ({ formContext }: UptimeWidgetConfigProps) => (
     <Grid container spacing={2} direction='column'>
@@ -41,6 +61,15 @@ export const UptimeWidgetConfig = ({ formContext }: UptimeWidgetConfigProps) => 
                         },
                     },
                 }}
+            />
+        </Grid>
+        <Grid>
+            <SelectElement
+                name='uptimeSort'
+                label='Sort By'
+                options={sortOptions}
+                sx={selectSx}
+                slotProps={{ inputLabel: { style: { color: theme.palette.text.primary } } }}
             />
         </Grid>
         <Grid>

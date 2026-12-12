@@ -4,10 +4,13 @@ import { Box, CardContent, Tooltip, Typography } from '@mui/material';
 import { memo, useMemo } from 'react';
 
 import { SkeletonRows, TextSkeleton, UptimeRowSkeleton } from './WidgetSkeletons';
+import { useAppContext } from '../../../../context/useAppContext';
+import { useGridBreakpoint } from '../../../../hooks/useGridBreakpoint';
 import { useLiveData } from '../../../../hooks/useLiveData';
 import { useStatusAge } from '../../../../hooks/useStatusAge';
-import { ServiceStatusName, UptimeRow } from '../../../../types/uptime';
-import { formatLatency, formatUptime, STATUS_COLORS, STATUS_LABELS } from '../../../../utils/uptime';
+import { UptimeRow } from '../../../../types/uptime';
+import { getReadingOrder } from '../../../../utils/dashboard-grid';
+import { arrangeUptimeRows, formatLatency, formatUptime, STATUS_COLORS, STATUS_LABELS } from '../../../../utils/uptime';
 import { getIconPath } from '../../../../utils/utils';
 import { HeartbeatBar } from '../../../uptime/HeartbeatBar';
 
@@ -16,12 +19,10 @@ type UptimeWidgetProps = {
         displayName?: string;
         showLabel?: boolean;
         showResponseTime?: boolean;
+        sort?: string;
     };
     id?: string;
 };
-
-// Whatever needs attention is at the top
-const ORDER: Record<ServiceStatusName, number> = { offline: 0, pending: 1, online: 2 };
 
 const Row = memo(({ row, showResponseTime }: { row: UptimeRow; showResponseTime: boolean }) => {
     const age = useStatusAge(row);
@@ -83,17 +84,29 @@ const Row = memo(({ row, showResponseTime }: { row: UptimeRow; showResponseTime:
 });
 Row.displayName = 'UptimeRow';
 
-/** Every service the dashboard checks, with its recent checks and uptime. */
+/** The services whose shortcuts are on the dashboard being viewed, with their recent checks and uptime. */
 export const UptimeWidget = ({ config, id }: UptimeWidgetProps) => {
     const { data, error, loading } = useLiveData<UptimeRow[]>('uptime.overview', id, Boolean(id));
     const showLabel = config?.showLabel !== false;
     const showResponseTime = config?.showResponseTime !== false;
     const name = config?.displayName || 'Uptime';
 
+    const { config: appConfig, dashboardLayout, currentPageId } = useAppContext();
+    const breakpoint = useGridBreakpoint();
+    const variant = breakpoint === 'xs' ? 'mobile' : 'desktop';
+
+    const order = useMemo(() => {
+        // The layout on screen can be ahead of the saved one
+        const layouts = [
+            { pageId: null, saved: appConfig?.layout[variant] ?? [] },
+            ...(appConfig?.pages ?? []).map(page => ({ pageId: page.id, saved: page.layout?.[variant] ?? [] }))
+        ].map(({ pageId, saved }) => (pageId === currentPageId ? dashboardLayout : saved));
+        return getReadingOrder(layouts, breakpoint);
+    }, [appConfig, dashboardLayout, currentPageId, breakpoint, variant]);
+
     const rows = useMemo(
-        // Sorting is stable, so services with the same state keep the order of the dashboard
-        () => (Array.isArray(data) ? [...data].sort((a, b) => ORDER[a.status] - ORDER[b.status]) : []),
-        [data]
+        () => (Array.isArray(data) ? arrangeUptimeRows(data, order, config?.sort) : []),
+        [data, order, config?.sort]
     );
     const up = rows.filter(row => row.status !== 'offline').length;
 
@@ -143,7 +156,7 @@ export const UptimeWidget = ({ config, id }: UptimeWidgetProps) => {
                     )}
                     {data && rows.length === 0 && (
                         <Typography variant='caption' sx={{ display: 'block', textAlign: 'center', color: 'rgba(255,255,255,0.7)' }}>
-                            No services are checked yet. A shortcut with a URL or a health check appears here.
+                            No services on this dashboard are checked yet. A shortcut with a URL or a health check appears here.
                         </Typography>
                     )}
                     {rows.map(row => <Row key={row.id} row={row} showResponseTime={showResponseTime} />)}
