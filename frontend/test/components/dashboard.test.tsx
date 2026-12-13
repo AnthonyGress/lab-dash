@@ -89,6 +89,8 @@ describe('DashboardGrid', () => {
 });
 
 describe('editing a shortcut inside a group', () => {
+    const shortcutName = () => screen.getByLabelText(/^Shortcut Name/) as HTMLInputElement;
+
     const openShortcutEditor = async () => {
         const rendered = renderWithProviders(<DashboardGrid />, {
             context: adminContext({ editMode: true, dashboardLayout: [tools] })
@@ -115,6 +117,15 @@ describe('editing a shortcut inside a group', () => {
         await press(screen.getByRole('checkbox', { name: 'Wake-on-LAN' }));
 
         expect(await screen.findByLabelText(/^MAC Address/)).toBeTruthy();
+    });
+
+    it('keeps what was typed when the dashboard renders again', async () => {
+        const { rerender } = await openShortcutEditor();
+
+        fireEvent.change(shortcutName(), { target: { value: 'Portainer CE' } });
+        rerender(<DashboardGrid />);
+
+        expect(shortcutName().value).toBe('Portainer CE');
     });
 });
 

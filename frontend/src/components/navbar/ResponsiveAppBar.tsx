@@ -21,7 +21,7 @@ import { useInternetStatus } from '../../hooks/useInternetStatus';
 import { disablePush } from '../../notifications/push';
 import { COLORS, styles } from '../../theme/styles';
 import { theme } from '../../theme/theme';
-import { DashboardItem, ITEM_TYPE } from '../../types';
+import { DashboardItem, ITEM_TYPE, Page } from '../../types';
 import { getAppVersion } from '../../utils/version';
 import { lazyComponent, useHasBeenOpen } from '../lazy';
 import { Logo } from '../Logo';
@@ -54,7 +54,9 @@ export const ResponsiveAppBar = ({ children }: Props) => {
     const [openDrawer, setOpenDrawer] = useState(false);
     const [openAddModal, setOpenAddModal] = useState(false);
     const [openEditPageModal, setOpenEditPageModal] = useState(false);
-    const [selectedPageForEdit, setSelectedPageForEdit] = useState<any>(null);
+    // The page as the Edit Page dialog opened with it. Kept, not rebuilt on every render:
+    // a new object would make the form start over and lose what was typed.
+    const [pageBeingEdited, setPageBeingEdited] = useState<DashboardItem | null>(null);
     const [openUpdateModal, setOpenUpdateModal] = useState(false);
     const [openVersionModal, setOpenVersionModal] = useState(false);
     const updateModalUsed = useHasBeenOpen(openUpdateModal);
@@ -143,10 +145,18 @@ export const ResponsiveAppBar = ({ children }: Props) => {
     const handleClose = () => setOpenAddModal(false);
     const handleCloseEditPage = () => {
         setOpenEditPageModal(false);
-        setSelectedPageForEdit(null);
+        setPageBeingEdited(null);
     };
-    const handleOpenEditPage = (page: any) => {
-        setSelectedPageForEdit(page);
+    const handleOpenEditPage = (page: Page) => {
+        setPageBeingEdited({
+            id: page.id,
+            type: ITEM_TYPE.PAGE,
+            label: page.name,
+            url: '',
+            icon: undefined,
+            config: {},
+            adminOnly: page.adminOnly || false
+        });
         setOpenEditPageModal(true);
         handleCloseDrawer();
     };
@@ -272,7 +282,7 @@ export const ResponsiveAppBar = ({ children }: Props) => {
     };
 
     const handlePageUpdate = async (updatedItem: any) => {
-        if (!selectedPageForEdit || !config) return;
+        if (!pageBeingEdited || !config) return;
 
         try {
             // Get the new page name and adminOnly from the form data
@@ -281,7 +291,7 @@ export const ResponsiveAppBar = ({ children }: Props) => {
 
             // Update the page in the config
             const updatedPages = pages.map(page =>
-                page.id === selectedPageForEdit.id
+                page.id === pageBeingEdited.id
                     ? { ...page, name: newPageName, adminOnly: newAdminOnly }
                     : page
             );
@@ -826,15 +836,7 @@ export const ResponsiveAppBar = ({ children }: Props) => {
                 <CenteredModal open={openEditPageModal} handleClose={handleCloseEditPage} title='Edit Page'>
                     <AddEditForm
                         handleClose={handleCloseEditPage}
-                        existingItem={selectedPageForEdit ? {
-                            id: selectedPageForEdit.id,
-                            type: ITEM_TYPE.PAGE,
-                            label: selectedPageForEdit.name,
-                            url: '',
-                            icon: undefined,
-                            config: {},
-                            adminOnly: selectedPageForEdit.adminOnly || false
-                        } : null}
+                        existingItem={pageBeingEdited}
                         onSubmit={handlePageUpdate}
                     />
                 </CenteredModal>

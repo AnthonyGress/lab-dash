@@ -133,6 +133,24 @@ describe('ResponsiveAppBar', () => {
         expect(context.deletePage).toHaveBeenCalledWith('media-page');
     });
 
+    it('keeps a page name being typed when the app bar renders again', async () => {
+        const appBar = () => <ResponsiveAppBar><span /></ResponsiveAppBar>;
+        const { rerender } = renderWithProviders(appBar(), {
+            context: adminContext({ editMode: true, pages: [makePage('Media')] })
+        });
+        const pageName = () => screen.getByLabelText(/^Page Name/) as HTMLInputElement;
+
+        openMenu();
+        const [, edit] = within(screen.getByText('Media').closest('li')!).getAllByRole('button');
+        fireEvent.click(edit);
+        await screen.findByLabelText(/^Page Name/);
+        fireEvent.change(pageName(), { target: { value: 'Media Center' } });
+        // As when the internet status changes, or a phone is turned into the other layout
+        rerender(appBar());
+
+        expect(pageName().value).toBe('Media Center');
+    });
+
     it('flags an available update and opens its details for a signed-in user', async () => {
         vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) })));
         renderWithProviders(<ResponsiveAppBar><span /></ResponsiveAppBar>, {

@@ -57,7 +57,9 @@ export const GroupWidgetItem: React.FC<Props> = ({
 }) => {
     const { dashboardLayout, setDashboardLayout, saveLayout, refreshDashboard } = useAppContext();
     const [isOver, setIsOver] = useState<boolean>(false);
-    const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+    // The shortcut as the edit dialog opened with it. Kept, not rebuilt on every render:
+    // a new object would make the form start over and lose what was typed.
+    const [selectedItem, setSelectedItem] = useState<DashboardItem | null>(null);
     const [openEditItemModal, setOpenEditItemModal] = useState(false);
     const [isCurrentDropTarget, setIsCurrentDropTarget] = useState(false);
     const [itemBeingDraggedOut, setItemBeingDraggedOut] = useState<string | null>(null);
@@ -718,26 +720,25 @@ export const GroupWidgetItem: React.FC<Props> = ({
             return;
         }
 
-        // Set the selected item id and open the edit modal
-        setSelectedItemId(itemId);
+        setSelectedItem(getItemAsDashboardItem(itemId));
         setOpenEditItemModal(true);
-    }, [config]);
+    }, [config, getItemAsDashboardItem]);
 
     // Handle closing the edit modal
     const handleCloseEditModal = useCallback(() => {
         setOpenEditItemModal(false);
-        setSelectedItemId(null);
+        setSelectedItem(null);
     }, []);
 
     // Handle updating the item after edit
     const handleItemUpdate = useCallback((updatedItem: DashboardItem) => {
-        if (selectedItemId && config?.items) {
+        if (selectedItem && config?.items) {
             // Update the group item with the new values
-            updateGroupItem(selectedItemId, updatedItem);
+            updateGroupItem(selectedItem.id, updatedItem);
         }
         // Close the modal
         handleCloseEditModal();
-    }, [selectedItemId, config, updateGroupItem, handleCloseEditModal]);
+    }, [selectedItem, config, updateGroupItem, handleCloseEditModal]);
 
     // Handle deleting a specific item from the group
     const handleItemDelete = useCallback((itemId: string) => {
@@ -858,11 +859,6 @@ export const GroupWidgetItem: React.FC<Props> = ({
         saveLayout(updatedLayout);
     }, [config, id, dashboardLayout, setDashboardLayout, saveLayout]);
 
-    // Get selected dashboard item for editing
-    const selectedDashboardItem = selectedItemId
-        ? getItemAsDashboardItem(selectedItemId)
-        : null;
-
     return (
         <>
             <Box
@@ -905,10 +901,10 @@ export const GroupWidgetItem: React.FC<Props> = ({
                 handleClose={handleCloseEditModal}
                 title='Edit App Shortcut'
             >
-                {selectedDashboardItem && (
+                {selectedItem && (
                     <AddEditForm
                         handleClose={handleCloseEditModal}
-                        existingItem={selectedDashboardItem}
+                        existingItem={selectedItem}
                         onSubmit={handleItemUpdate}
                     />
                 )}
