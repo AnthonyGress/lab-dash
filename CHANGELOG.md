@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.2
+
+### Fixed
+- **Shortcuts inside a group could not be edited**: in *Edit App Shortcut*, typing had no effect, dropdown options could not be picked and checkboxes did not change, because every click in the dialog was also taken as the start of dragging the group. On a slow connection, what had been typed could also disappear a few seconds later. Clicks in the dialog now only edit the shortcut.
+- **Changes typed in *Edit Page* or a grouped shortcut's dialog were lost** when the dashboard updated in the background, for example when the internet status changed or a phone was turned to the other orientation. They are now kept until you save or close the dialog.
+
 ## 2.1.1
 
 ### Added
