@@ -52,6 +52,17 @@ RUN npm install
 ENV NODE_ENV=production
 RUN npm run build
 
+# Runtime dependencies (Backend)
+# Installed on the build machine and copied into the image of every architecture, so that
+# no npm runs under QEMU, where Node 26 crashes with "Illegal instruction". The only native
+# dependency, bcrypt, ships prebuilt binaries for every architecture. --ignore-scripts stops
+# it from compiling one for the build machine, which it would then load instead.
+FROM build-base AS backend-deps
+WORKDIR /usr/src/app
+ENV NODE_ENV=production
+COPY ./backend/package.json ./
+RUN npm i --omit=dev --ignore-scripts
+
 # Deploy (Backend)
 FROM node-base AS backend-deploy
 
@@ -73,5 +84,5 @@ COPY --from=backend-build /usr/src/app/dist/config ../config
 COPY --from=backend-build /usr/src/app/dist/index.js ./
 COPY --from=backend-build /usr/src/app/dist/package.json ./
 COPY --from=frontend-build /usr/src/app/dist ./public
-RUN npm i --omit=dev
+COPY --from=backend-deps /usr/src/app/node_modules ./node_modules
 CMD [ "node", "index.js" ]
