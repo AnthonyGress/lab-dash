@@ -129,6 +129,17 @@ export const DashboardGridItem: React.FC<Props> = ({
 
     const isActive = isDragging || isResizing;
 
+    // A dialog or menu opened from the item is a portal: drawn elsewhere on the page, but React
+    // still passes its events up through the item. Only a press on the item itself drags it.
+    const dragListeners = editMode && listeners
+        ? Object.fromEntries(Object.entries(listeners).map(([name, listener]) => [
+            name,
+            (event: React.SyntheticEvent) => {
+                if (event.currentTarget.contains(event.target as Node)) listener(event);
+            },
+        ]))
+        : {};
+
     return (
         <Box
             ref={(node: HTMLDivElement | null) => {
@@ -137,7 +148,7 @@ export const DashboardGridItem: React.FC<Props> = ({
             }}
             data-grid-item-id={id}
             {...(editMode ? attributes : {})}
-            {...(editMode ? listeners : {})}
+            {...dragListeners}
             sx={{
                 boxSizing: 'border-box',
                 paddingRight: `${DASHBOARD_GRID_GAP}px`,

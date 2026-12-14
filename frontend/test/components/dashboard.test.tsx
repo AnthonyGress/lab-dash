@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { adminContext, makeItem, renderWithProviders } from './render';
@@ -85,6 +85,47 @@ describe('DashboardGrid', () => {
         fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
 
         expect(await screen.findByText('Edit Item')).toBeTruthy();
+    });
+});
+
+describe('editing a shortcut inside a group', () => {
+    const shortcutName = () => screen.getByLabelText(/^Shortcut Name/) as HTMLInputElement;
+
+    const openShortcutEditor = async () => {
+        const rendered = renderWithProviders(<DashboardGrid />, {
+            context: adminContext({ editMode: true, dashboardLayout: [tools] })
+        });
+
+        const tile = rendered.container.querySelector('[data-item-id="portainer"]') as HTMLElement;
+        fireEvent.click(within(tile).getByTestId('MoreVertIcon').closest('button')!);
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }));
+        await screen.findByLabelText(/^Shortcut Name/);
+        return rendered;
+    };
+
+    // Held as long as a person's press: past the delay after which the grid starts dragging (100 ms on touch screens)
+    const press = async (element: HTMLElement) => {
+        fireEvent.pointerDown(element, { isPrimary: true, button: 0 });
+        await act(() => new Promise(resolve => setTimeout(resolve, 150)));
+        fireEvent.pointerUp(element, { isPrimary: true, button: 0 });
+        fireEvent.click(element);
+    };
+
+    it('takes a press in the dialog as an edit, not as the start of a drag of the group', async () => {
+        await openShortcutEditor();
+
+        await press(screen.getByRole('checkbox', { name: 'Wake-on-LAN' }));
+
+        expect(await screen.findByLabelText(/^MAC Address/)).toBeTruthy();
+    });
+
+    it('keeps what was typed when the dashboard renders again', async () => {
+        const { rerender } = await openShortcutEditor();
+
+        fireEvent.change(shortcutName(), { target: { value: 'Portainer CE' } });
+        rerender(<DashboardGrid />);
+
+        expect(shortcutName().value).toBe('Portainer CE');
     });
 });
 
