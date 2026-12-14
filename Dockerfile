@@ -38,7 +38,8 @@ RUN apt-get update && \
       echo "Skipping Python 3 installation for architecture: $ARCH"; \
     fi
 
-RUN npm install --omit-optional
+# No --omit=optional here: esbuild's binary is an optional dependency
+RUN npm install
 RUN npm run build
 
 # Build (Frontend)
@@ -72,5 +73,5 @@ COPY --from=backend-build /usr/src/app/dist/config ../config
 COPY --from=backend-build /usr/src/app/dist/index.js ./
 COPY --from=backend-build /usr/src/app/dist/package.json ./
 COPY --from=frontend-build /usr/src/app/dist ./public
-RUN npm i --omit-dev --omit-optional
+RUN npm i --omit=dev
 CMD [ "node", "index.js" ]
