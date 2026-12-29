@@ -12,6 +12,10 @@ Security release: update as soon as you can, above all if Lab Dash can be reache
 - **`GET /api/health/ip` gave the server's public and local IP address to anyone.** Visitors now only get the addresses that Settings is set to show.
 - **A download with a crafted name could run code in an admin's browser** through the title of the *Remove* dialog. (GHSA-vpjj-4mcv-xh9x)
 
+### Changed
+- **Sort the Uptime widget from its corner**: a sort icon replaces *Sort By* in the widget's settings. Pick the same order again to reverse it.
+- The resize handle of dashboard items follows the rounded corner of the card.
+
 ### Fixed
 - **Memory grew until Lab Dash was killed** when health checks contacted sites that redirect, such as Gmail. Checks now only read the status, not the page. (#202)
 - **A health check turned off in one layout kept running** because of the shortcut's copy in the other. Changing a health check now applies to the desktop and the mobile layout. (#202)
