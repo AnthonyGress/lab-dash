@@ -6,6 +6,7 @@ export enum ITEM_TYPE {
     PIHOLE_WIDGET = 'pihole-widget',
     DUAL_WIDGET = 'dual-widget',
     GROUP_WIDGET = 'group-widget',
+    NOTES_WIDGET = 'notes-widget',
     APP_SHORTCUT = 'app-shortcut',
     PLACEHOLDER = 'placeholder',
     // Legacy placeholder types - keeping for backward compatibility

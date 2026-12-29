@@ -1,8 +1,9 @@
 import express, { Request, Response } from 'express';
 
-import { authenticateToken } from '../middleware/auth.middleware';
+import { authenticateToken, getOptionalUser, requireAdmin } from '../middleware/auth.middleware';
 import { getConfig, updateConfig } from '../services/config-store';
-import { Note } from '../types';
+import { ITEM_TYPE, Note } from '../types';
+import { hasPublicItemOfType } from '../utils/config-lookup';
 
 export const notesRoute = express.Router();
 
@@ -24,9 +25,15 @@ const writeNotes = (notes: Note[]): void => {
     }
 };
 
-// GET /api/notes - Get all notes
+// GET /api/notes - Get all notes. All Notes widgets share one list, so everyone may
+// read it when at least one of them is visible without logging in, and only admins otherwise.
 notesRoute.get('/', (req: Request, res: Response) => {
     try {
+        if (getOptionalUser(req)?.role !== 'admin' && !hasPublicItemOfType(ITEM_TYPE.NOTES_WIDGET)) {
+            res.json([]);
+            return;
+        }
+
         const config = loadConfig();
         const notes = readNotes();
 
@@ -59,7 +66,7 @@ notesRoute.get('/', (req: Request, res: Response) => {
 });
 
 // POST /api/notes - Create a new note
-notesRoute.post('/', authenticateToken, (req: Request, res: Response) => {
+notesRoute.post('/', [authenticateToken, requireAdmin], (req: Request, res: Response) => {
     try {
         const { id, title, content, fontSize } = req.body;
         const config = loadConfig();
@@ -105,7 +112,7 @@ notesRoute.post('/', authenticateToken, (req: Request, res: Response) => {
 });
 
 // PUT /api/notes/update-all-font-sizes - Update font size for all existing notes
-notesRoute.put('/update-all-font-sizes', authenticateToken, (req: Request, res: Response) => {
+notesRoute.put('/update-all-font-sizes', [authenticateToken, requireAdmin], (req: Request, res: Response) => {
     try {
         const { fontSize } = req.body;
 
@@ -139,7 +146,7 @@ notesRoute.put('/update-all-font-sizes', authenticateToken, (req: Request, res: 
 });
 
 // PUT /api/notes/:id - Update an existing note
-notesRoute.put('/:id', authenticateToken, (req: Request, res: Response) => {
+notesRoute.put('/:id', [authenticateToken, requireAdmin], (req: Request, res: Response) => {
     try {
         const { id } = req.params;
         const { title, content, fontSize } = req.body;
@@ -178,7 +185,7 @@ notesRoute.put('/:id', authenticateToken, (req: Request, res: Response) => {
 });
 
 // DELETE /api/notes/:id - Delete a note
-notesRoute.delete('/:id', authenticateToken, (req: Request, res: Response) => {
+notesRoute.delete('/:id', [authenticateToken, requireAdmin], (req: Request, res: Response) => {
     try {
         const { id } = req.params;
         const notes = readNotes();

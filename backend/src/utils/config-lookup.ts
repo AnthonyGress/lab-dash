@@ -81,6 +81,19 @@ export const isItemPublic = (itemId: string): boolean => {
     return findItemMatches(itemId).some(match => match.isPublic);
 };
 
+/**
+ * True when a guest can see at least one item of this type, in any layout.
+ */
+export const hasPublicItemOfType = (type: string): boolean => {
+    let found = false;
+
+    walkItems((item, isPublic) => {
+        if (isPublic && item.type === type) found = true;
+    });
+
+    return found;
+};
+
 /** A saved item whose service is checked for being online. */
 export type MonitoredItem = {
     id: string;
