@@ -60,6 +60,7 @@ export const AddEditForm = ({ handleClose, existingItem, onSubmit }: Props) => {
                 selectedWidgetType === ITEM_TYPE.SONARR_WIDGET ||
                 selectedWidgetType === ITEM_TYPE.RADARR_WIDGET ||
                 selectedWidgetType === ITEM_TYPE.UPTIME_WIDGET ||
+                selectedWidgetType === ITEM_TYPE.VESTIGO_WIDGET ||
                 selectedWidgetType === ITEM_TYPE.DUAL_WIDGET
             ))) {
                 if (selectedWidgetType === ITEM_TYPE.PIHOLE_WIDGET ||
@@ -71,6 +72,7 @@ export const AddEditForm = ({ handleClose, existingItem, onSubmit }: Props) => {
                     selectedWidgetType === ITEM_TYPE.SONARR_WIDGET ||
                     selectedWidgetType === ITEM_TYPE.RADARR_WIDGET ||
                     selectedWidgetType === ITEM_TYPE.UPTIME_WIDGET ||
+                    selectedWidgetType === ITEM_TYPE.VESTIGO_WIDGET ||
                     selectedWidgetType === ITEM_TYPE.DUAL_WIDGET) {
                     formContext.setValue('showLabel', true);
                 } else {
@@ -436,6 +438,9 @@ export const AddEditForm = ({ handleClose, existingItem, onSubmit }: Props) => {
             } else if (data.widgetType === ITEM_TYPE.UPTIME_WIDGET) {
                 // Uptime widget configuration
                 config = await createWidgetConfig(ITEM_TYPE.UPTIME_WIDGET, data, existingItem, formContext);
+            } else if (data.widgetType === ITEM_TYPE.VESTIGO_WIDGET) {
+                // Vestigo widget configuration
+                config = await createWidgetConfig(ITEM_TYPE.VESTIGO_WIDGET, data, existingItem, formContext);
             } else if (data.widgetType === ITEM_TYPE.GROUP_WIDGET) {
                 // Group widget configuration
                 config = await createWidgetConfig(ITEM_TYPE.GROUP_WIDGET, data, existingItem, formContext);

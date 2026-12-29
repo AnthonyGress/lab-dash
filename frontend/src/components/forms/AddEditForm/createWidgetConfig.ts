@@ -491,6 +491,20 @@ export const createWidgetConfig = async (
             sort: data.uptimeSort || 'dashboard',
             showResponseTime: data.showResponseTime !== false
         };
+    } else if (widgetType === ITEM_TYPE.VESTIGO_WIDGET) {
+        const token = data.vestigoApiToken;
+        const baseConfig = {
+            host: data.vestigoHost,
+            port: data.vestigoPort || '7720',
+            ssl: data.vestigoSsl,
+            showLabel: data.showLabel !== undefined ? data.showLabel : true,
+            displayName: data.vestigoName?.trim() || 'Vestigo'
+        };
+
+        // The saved token is shown masked: leaving it alone keeps it, emptying the field removes it
+        if (token === '**********') return { ...baseConfig, _hasApiToken: true };
+        if (token) return { ...baseConfig, apiToken: await DashApi.encryptVestigoToken(token) };
+        return baseConfig;
     }
 
     return {};

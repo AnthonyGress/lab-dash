@@ -84,6 +84,12 @@ export type FormValues = {
     displayName?: string;
     defaultNoteFontSize?: string;
 
+    // Vestigo widget
+    vestigoName?: string;
+    vestigoHost?: string;
+    vestigoPort?: string;
+    vestigoSsl?: boolean;
+    vestigoApiToken?: string;
     // Uptime widget
     uptimeName?: string;
     uptimeSort?: UptimeSort;

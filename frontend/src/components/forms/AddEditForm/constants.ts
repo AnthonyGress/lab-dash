@@ -9,6 +9,7 @@ import {
     FaCloudSun,
     FaDownload,
     FaFilm,
+    FaGamepad,
     FaHdd,
     FaHeartbeat,
     FaLayerGroup,
@@ -109,6 +110,12 @@ export const WIDGET_OPTIONS = [
         label: 'Uptime',
         icon: FaHeartbeat,
         description: 'See which services are up, with recent checks and uptime'
+    },
+    {
+        id: ITEM_TYPE.VESTIGO_WIDGET,
+        label: 'Vestigo',
+        icon: FaGamepad,
+        description: 'See your video game playtime, games and streak'
     },
     {
         id: ITEM_TYPE.WEATHER_WIDGET,

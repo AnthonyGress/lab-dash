@@ -27,6 +27,7 @@ export const useExistingItem = ({ existingItem, formContext, setCustomIconFile }
                                existingItem?.type === ITEM_TYPE.SONARR_WIDGET ||
                                existingItem?.type === ITEM_TYPE.RADARR_WIDGET ||
                                existingItem?.type === ITEM_TYPE.UPTIME_WIDGET ||
+                               existingItem?.type === ITEM_TYPE.VESTIGO_WIDGET ||
                                existingItem?.type === ITEM_TYPE.DUAL_WIDGET ||
                                existingItem?.type === ITEM_TYPE.GROUP_WIDGET
             ? 'widget'
@@ -55,7 +56,8 @@ export const useExistingItem = ({ existingItem, formContext, setCustomIconFile }
                                   existingItem?.type === ITEM_TYPE.NOTES_WIDGET ||
                                   existingItem?.type === ITEM_TYPE.SONARR_WIDGET ||
                                   existingItem?.type === ITEM_TYPE.RADARR_WIDGET ||
-                                  existingItem?.type === ITEM_TYPE.UPTIME_WIDGET
+                                  existingItem?.type === ITEM_TYPE.UPTIME_WIDGET ||
+                                  existingItem?.type === ITEM_TYPE.VESTIGO_WIDGET
             ? (existingItem?.type === ITEM_TYPE.TORRENT_CLIENT ? ITEM_TYPE.DOWNLOAD_CLIENT : existingItem?.type)
             : existingItem?.type === ITEM_TYPE.DUAL_WIDGET ||
                                     existingItem?.type === ITEM_TYPE.GROUP_WIDGET
@@ -71,7 +73,8 @@ export const useExistingItem = ({ existingItem, formContext, setCustomIconFile }
                                   existingItem?.type === ITEM_TYPE.NOTES_WIDGET ||
                                   existingItem?.type === ITEM_TYPE.SONARR_WIDGET ||
                                   existingItem?.type === ITEM_TYPE.RADARR_WIDGET ||
-                                  existingItem?.type === ITEM_TYPE.UPTIME_WIDGET)
+                                  existingItem?.type === ITEM_TYPE.UPTIME_WIDGET ||
+                                  existingItem?.type === ITEM_TYPE.VESTIGO_WIDGET)
             ? (existingItem?.config?.showLabel !== undefined ? existingItem.config.showLabel : true)
             : (existingItem?.showLabel !== undefined ? existingItem.showLabel : false);
 
@@ -206,6 +209,13 @@ export const useExistingItem = ({ existingItem, formContext, setCustomIconFile }
             radarrPort: existingItem?.type === ITEM_TYPE.RADARR_WIDGET ? (existingItem?.config?.port || '7878') : '7878',
             radarrSsl: existingItem?.type === ITEM_TYPE.RADARR_WIDGET ? (existingItem?.config?.ssl || false) : false,
             radarrApiKey: existingItem?.type === ITEM_TYPE.RADARR_WIDGET ? (existingItem?.config?._hasApiKey ? '**********' : '') : '',
+
+            // Vestigo widget values
+            vestigoName: existingItem?.type === ITEM_TYPE.VESTIGO_WIDGET ? (existingItem?.config?.displayName || '') : 'Vestigo',
+            vestigoHost: existingItem?.type === ITEM_TYPE.VESTIGO_WIDGET ? (existingItem?.config?.host || '') : '',
+            vestigoPort: existingItem?.type === ITEM_TYPE.VESTIGO_WIDGET ? (existingItem?.config?.port || '7720') : '7720',
+            vestigoSsl: existingItem?.type === ITEM_TYPE.VESTIGO_WIDGET ? (existingItem?.config?.ssl || false) : false,
+            vestigoApiToken: existingItem?.type === ITEM_TYPE.VESTIGO_WIDGET && existingItem?.config?._hasApiToken ? '**********' : '',
 
             // Media Request Manager widget values
             mediaRequestManagerService: existingItem?.type === ITEM_TYPE.MEDIA_REQUEST_MANAGER_WIDGET ? (existingItem?.config?.service || 'jellyseerr') : 'jellyseerr',
