@@ -154,4 +154,63 @@ describe('AppContextProvider', () => {
             localStorage.removeItem('username');
         }
     });
+
+    describe('turning off the health check of a shortcut', () => {
+        const off = { healthCheckType: 'none' };
+        const others = ['a', 'b', 'c'].map(id => makeItem(ITEM_TYPE.APP_SHORTCUT, { id, url: `http://${id}.local` }));
+        const plexInGroup = { id: 'plex-in-group', name: 'Plex', url: 'http://plex.local' };
+        const group = (child: object) => makeItem(ITEM_TYPE.GROUP_WIDGET, { id: 'group', config: { items: [child] } });
+
+        const Editor = () => {
+            const { config, currentPageId, saveLayout, updateItem } = useAppContext();
+
+            return (
+                <>
+                    <span data-testid='ready'>{config ? `ready ${currentPageId}` : ''}</span>
+                    <button onClick={() => updateItem('plex', { config: off })}>edit standalone</button>
+                    <button onClick={() => saveLayout([group({ ...plexInGroup, ...off })], { before: plexInGroup, after: { ...plexInGroup, ...off } })}>
+                        edit in group
+                    </button>
+                </>
+            );
+        };
+        const open = async (config: Parameters<typeof emptyConfig>[0], route = '/', pageId: string | null = null) => {
+            vi.mocked(DashApi.getConfig).mockResolvedValue(emptyConfig(config));
+            vi.mocked(DashApi.saveLayout).mockClear();
+            vi.mocked(DashApi.saveConfig).mockClear();
+            renderWithProviders(<AppContextProvider><Editor /></AppContextProvider>, { route });
+            await waitFor(() => expect(text('ready')).toBe(`ready ${pageId}`));
+        };
+        afterEach(() => {
+            vi.mocked(DashApi.getConfig).mockResolvedValue(emptyConfig());
+        });
+
+        it('in a group also turns off its standalone copy on mobile', async () => {
+            await open({ layout: { desktop: [group(plexInGroup)], mobile: [plex, ...others] } });
+            fireEvent.click(screen.getByText('edit in group'));
+
+            await waitFor(() => expect(DashApi.saveLayout).toHaveBeenCalledTimes(2));
+            expect(vi.mocked(DashApi.saveLayout).mock.calls).toEqual([
+                [null, 'desktop', [group({ ...plexInGroup, ...off })]],
+                [null, 'mobile', [{ ...plex, config: off }, ...others]]
+            ]);
+        });
+
+        it('in a group does the same on a page', async () => {
+            await open({ pages: [makePage('Media', { layout: { desktop: [group(plexInGroup)], mobile: [plex] } })] }, '/media', 'media-page');
+            fireEvent.click(screen.getByText('edit in group'));
+
+            await waitFor(() => expect(DashApi.saveLayout).toHaveBeenCalledTimes(2));
+            expect(vi.mocked(DashApi.saveLayout).mock.calls[1]).toEqual(['media-page', 'mobile', [{ ...plex, config: off }]]);
+        });
+
+        it('on its own also turns off its copy in a group on mobile', async () => {
+            await open({ layout: { desktop: [plex], mobile: [group(plexInGroup), ...others] } });
+            fireEvent.click(screen.getByText('edit standalone'));
+
+            await waitFor(() => expect(DashApi.saveConfig).toHaveBeenCalledWith({
+                layout: { desktop: [{ ...plex, config: off }], mobile: [group({ ...plexInGroup, ...off }), ...others] }
+            }));
+        });
+    });
 });

@@ -105,10 +105,13 @@ const targetName = ({ type, target }: HealthTarget): string => {
 
 /**
  * Every saved item with a health check that is not turned off, each once: the same
- * item is usually saved in both the desktop and the mobile layout.
+ * item is usually saved in both the desktop and the mobile layout. When its copies
+ * differ the first one counts, as in findItemById, so an item whose status dot is
+ * turned off is not checked because of another copy.
  */
 export const listMonitoredItems = (): MonitoredItem[] => {
     const items = new Map<string, MonitoredItem>();
+    const disabled = new Set<string>();
 
     walkItems((item, isPublic) => {
         if (typeof item?.id !== 'string' || !item.id) return;
@@ -119,7 +122,10 @@ export const listMonitoredItems = (): MonitoredItem[] => {
             return;
         }
 
+        if (disabled.has(item.id)) return;
+
         const target = resolveHealthTarget(item);
+        if (target === 'disabled') disabled.add(item.id);
         if (!target || target === 'disabled') return;
 
         // Group children keep their fields on the item itself, under other names

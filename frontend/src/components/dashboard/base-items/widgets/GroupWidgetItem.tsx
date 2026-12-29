@@ -176,9 +176,9 @@ export const GroupWidgetItem: React.FC<Props> = ({
         };
 
         // Editing a shortcut leaves it where it is in the group
-        const cell = currentItems.find(item => item.id === itemId)?.cell;
-        if (cell) {
-            updatedGroupItem.cell = cell;
+        const before = currentItems.find(item => item.id === itemId);
+        if (before?.cell) {
+            updatedGroupItem.cell = before.cell;
         }
 
         // Add WoL properties if they exist
@@ -221,7 +221,7 @@ export const GroupWidgetItem: React.FC<Props> = ({
         });
 
         // Save directly to avoid any intermediate state changes
-        await saveLayout(updatedLayout);
+        await saveLayout(updatedLayout, before && { before, after: updatedGroupItem });
 
         // Update local state to reflect the change
         setDashboardLayout(updatedLayout);

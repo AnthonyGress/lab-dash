@@ -1,12 +1,14 @@
 import { createContext, Dispatch, SetStateAction } from 'react';
 
 import { Config, DashboardItem, NewItem, Page } from '../types';
+import { ShortcutEdit } from '../utils/health-check';
 
 export interface IAppContext {
     dashboardLayout: DashboardItem[];
     setDashboardLayout: Dispatch<SetStateAction<DashboardItem[]>>;
     refreshDashboard: () => Promise<void>;
-    saveLayout: (items: DashboardItem[]) => void;
+    /** Pass the edit when a shortcut was edited, so its copies in the other layout get the same health check */
+    saveLayout: (items: DashboardItem[], edit?: ShortcutEdit) => void;
     addItem: (itemToAdd: NewItem) => Promise<void>;
     updateItem: (id: string, updatedData: Partial<NewItem>) => Promise<void>;
     editMode: boolean;

@@ -10,8 +10,9 @@ import { ToastManager } from '../components/toast/ToastManager';
 import { initialItems } from '../constants/constants';
 import { realtime } from '../realtime/socket';
 import { theme } from '../theme/theme';
-import { Config, DashboardItem, DashboardLayout, NewItem, Page } from '../types';
+import { Config, DashboardItem, DashboardLayout, ITEM_TYPE, NewItem, Page } from '../types';
 import { DESKTOP_GRID_BREAKPOINTS, MOBILE_GRID_BREAKPOINTS, placeDashboardGridItem } from '../utils/dashboard-grid';
+import { copyHealthCheck, ShortcutEdit } from '../utils/health-check';
 import { checkForUpdates } from '../utils/updateChecker';
 import { getAppVersion } from '../utils/version';
 
@@ -456,29 +457,35 @@ export const AppContextProvider = ({ children }: Props) => {
 
     liveHandlers.current = { editMode, getLayout, refreshSession: refreshTokenAndValidate };
 
-    const saveLayout = async (items: DashboardItem[]) => {
+    /** Saves the layout in view. An edited shortcut also takes its health check to its copies in the other layout. */
+    const saveLayout = async (items: DashboardItem[], edit?: ShortcutEdit) => {
         // Use existing config state instead of fetching again
         if (!config) {
             console.error('No config available for saving layout');
             return;
         }
 
+        const viewport = isMobile ? 'mobile' : 'desktop';
+        const otherViewport = isMobile ? 'desktop' : 'mobile';
+
         // If we're on a specific page, save to that page
         if (currentPageId) {
+            const otherItems = config.pages?.find(page => page.id === currentPageId)?.layout[otherViewport] ?? [];
+            const otherUpdated = edit ? copyHealthCheck(otherItems, edit) : otherItems;
+
             const updatedPages = config.pages?.map(page => {
                 if (page.id === currentPageId) {
                     return {
                         ...page,
-                        layout: isMobile
-                            ? { ...page.layout, mobile: items }
-                            : { ...page.layout, desktop: items }
+                        layout: { ...page.layout, [viewport]: items, [otherViewport]: otherUpdated }
                     };
                 }
                 return page;
             }) || [];
 
             // Only this page's layout travels, not every page of the dashboard
-            await DashApi.saveLayout(currentPageId, isMobile ? 'mobile' : 'desktop', items);
+            await DashApi.saveLayout(currentPageId, viewport, items);
+            if (otherUpdated !== otherItems) await DashApi.saveLayout(currentPageId, otherViewport, otherUpdated);
 
             // Update the config state with the new pages data
             setConfig(prevConfig => ({
@@ -493,18 +500,19 @@ export const AppContextProvider = ({ children }: Props) => {
 
         // Otherwise save to main dashboard
         let updatedLayout: DashboardLayout;
+        const otherItems = config.layout[otherViewport];
+        const otherUpdated = edit ? copyHealthCheck(otherItems, edit) : otherItems;
 
         if (config.layout.mobile.length > 3) {
             // has no prev mobile layout, duplicate desktop
-            updatedLayout = isMobile
-                ? { layout: { ...config.layout, mobile: items } }
-                : { layout: { ...config.layout, desktop: items } };
+            updatedLayout = { layout: { ...config.layout, [viewport]: items, [otherViewport]: otherUpdated } };
         } else {
             updatedLayout = { layout: { desktop: items, mobile: items } };
         }
 
         if (config.layout.mobile.length > 3) {
-            await DashApi.saveLayout(null, isMobile ? 'mobile' : 'desktop', items);
+            await DashApi.saveLayout(null, viewport, items);
+            if (otherUpdated !== otherItems) await DashApi.saveLayout(null, otherViewport, otherUpdated);
         } else {
             await DashApi.saveConfig(updatedLayout);
         }
@@ -599,16 +607,24 @@ export const AppContextProvider = ({ children }: Props) => {
                 return;
             }
 
+            const applyEdit = (layout: DashboardLayout['layout'], viewport: 'desktop' | 'mobile'): DashboardItem[] => {
+                const updated = layout[viewport].map(item => (item.id === id ? { ...item, ...updatedData } : item));
+
+                // The copy in the other layout can have another id: see copyHealthCheck
+                const isInView = viewport === (isMobile ? 'mobile' : 'desktop');
+                const before = layout[isMobile ? 'mobile' : 'desktop'].find(item => item.id === id);
+                if (isInView || before?.type !== ITEM_TYPE.APP_SHORTCUT) return updated;
+
+                const after = { ...before, ...updatedData };
+                return after.type === ITEM_TYPE.APP_SHORTCUT ? copyHealthCheck(updated, { before, after }) : updated;
+            };
+
             // If we're on a specific page, update that page
             if (currentPageId) {
                 const updatedPages = config.pages?.map(page => {
                     if (page.id === currentPageId) {
-                        const desktopLayout = page.layout.desktop.map(item =>
-                            item.id === id ? { ...item, ...updatedData } : item
-                        );
-                        const mobileLayout = page.layout.mobile.map(item =>
-                            item.id === id ? { ...item, ...updatedData } : item
-                        );
+                        const desktopLayout = applyEdit(page.layout, 'desktop');
+                        const mobileLayout = applyEdit(page.layout, 'mobile');
 
                         // Update local dashboard layout for immediate UI update
                         setDashboardLayout(isMobile ? mobileLayout : desktopLayout);
@@ -638,13 +654,9 @@ export const AppContextProvider = ({ children }: Props) => {
             }
 
             // Otherwise update main dashboard
-            const desktopLayout = config.layout.desktop.map(item =>
-                item.id === id ? { ...item, ...updatedData } : item
-            );
+            const desktopLayout = applyEdit(config.layout, 'desktop');
 
-            const mobileLayout = config.layout.mobile.map(item =>
-                item.id === id ? { ...item, ...updatedData } : item
-            );
+            const mobileLayout = applyEdit(config.layout, 'mobile');
 
             // Update local dashboard layout for immediate UI update
             setDashboardLayout(isMobile ? mobileLayout : desktopLayout);

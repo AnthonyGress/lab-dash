@@ -2,7 +2,7 @@ import axios from 'axios';
 import { execFile } from 'child_process';
 import { isIP } from 'net';
 
-import { upstreamAgent } from './tls';
+import { healthCheckAgents } from './tls';
 
 export type HealthStatus = 'online' | 'offline';
 export type HealthCheckType = 'http' | 'ping';
@@ -100,13 +100,19 @@ export const probe = async (
     try {
         const response = await axios.get(target, {
             timeout: 10000, // 10 seconds to handle slower services
-            httpsAgent: upstreamAgent,
-            responseType: 'text',
+            ...healthCheckAgents,
+            // Only the status counts: the body, which can be megabytes, is never downloaded.
+            // Not a HEAD request, because some services do not answer those
+            responseType: 'stream',
+            decompress: false,
             validateStatus: () => true, // Accept any HTTP status code
             signal
         });
+        const ms = elapsed();
+        response.data.on('error', () => {}); // Hanging up early is not a failure
+        response.data.destroy();
 
-        return { online: response.status >= 200 && response.status < 400, ms: elapsed() };
+        return { online: response.status >= 200 && response.status < 400, ms };
     } catch {
         return { online: false, ms: elapsed() };
     }
