@@ -26,28 +26,35 @@ type Props = {
 
 const MOVE_TRANSITION = ['left', 'top', 'width', 'height'].map(property => `${property} 180ms ease`).join(', ');
 
+// Rounded corners inside or around another one share its centre: the radius of
+// the card, less the distance inside its edge or plus the distance outside it.
+const CARD_RADIUS = 8;
+const CORNER_OVERHANG = 3;
+const GRIP_INSET = 3;
+
 // The cell's right and bottom padding is the gap between items, so the
 // handles sit on the visible edge of the card rather than the cell's.
 const HANDLE_STYLES: Record<ResizeAxis, object> = {
-    x: { top: 12, bottom: DASHBOARD_GRID_GAP + 20, right: DASHBOARD_GRID_GAP - 5, width: 10, cursor: 'ew-resize' },
-    y: { left: 12, right: DASHBOARD_GRID_GAP + 20, bottom: DASHBOARD_GRID_GAP - 5, height: 10, cursor: 'ns-resize' },
+    x: { top: 12, bottom: DASHBOARD_GRID_GAP + 20, right: DASHBOARD_GRID_GAP - 5, width: 10, borderRadius: '4px', cursor: 'ew-resize' },
+    y: { left: 12, right: DASHBOARD_GRID_GAP + 20, bottom: DASHBOARD_GRID_GAP - 5, height: 10, borderRadius: '4px', cursor: 'ns-resize' },
     both: {
-        right: DASHBOARD_GRID_GAP - 3,
-        bottom: DASHBOARD_GRID_GAP - 3,
+        right: DASHBOARD_GRID_GAP - CORNER_OVERHANG,
+        bottom: DASHBOARD_GRID_GAP - CORNER_OVERHANG,
         width: 20,
         height: 20,
+        borderRadius: `4px 4px ${CARD_RADIUS + CORNER_OVERHANG}px 4px`,
         cursor: 'nwse-resize',
         // Corner grip
         '&::after': {
             content: '""',
             position: 'absolute',
-            right: 6,
-            bottom: 6,
+            right: CORNER_OVERHANG + GRIP_INSET,
+            bottom: CORNER_OVERHANG + GRIP_INSET,
             width: 9,
             height: 9,
             borderRight: '2px solid rgba(255, 255, 255, 0.75)',
             borderBottom: '2px solid rgba(255, 255, 255, 0.75)',
-            borderBottomRightRadius: 3,
+            borderBottomRightRadius: `${CARD_RADIUS - GRIP_INSET}px`,
         },
     },
 };
@@ -160,7 +167,6 @@ export const DashboardGridItem: React.FC<Props> = ({
                     position: 'absolute',
                     zIndex: 100,
                     touchAction: 'none',
-                    borderRadius: '4px',
                     transition: 'background-color 120ms ease',
                     '&:hover': { backgroundColor: 'rgba(255, 255, 255, 0.18)' },
                 },
