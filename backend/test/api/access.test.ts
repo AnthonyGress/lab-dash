@@ -317,7 +317,8 @@ describe('other previously open routes', () => {
             ['POST', '/api/app-shortcut/upload'],
             ['POST', '/api/app-shortcut/upload-batch'],
             ['GET', '/api/uploads/images'],
-            ['DELETE', '/api/uploads/images']
+            ['DELETE', '/api/uploads/images'],
+            ['GET', '/api/system']
         ];
 
         for (const [method, url] of routes) {
