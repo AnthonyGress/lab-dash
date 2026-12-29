@@ -19,7 +19,6 @@ export type ConfirmationOptions = {
     confirmText?: string,
     denyAction?: () => any,
     text?: string;
-    html?: string;
 }
 
 export type ThreeButtonOptions = {
@@ -30,9 +29,13 @@ export type ThreeButtonOptions = {
     denyText?: string;
     cancelAction?: () => any;
     text?: string;
-    html?: string;
 }
 
+/**
+ * Dialogs on top of SweetAlert2, which renders its `title`, `html` and button texts as HTML.
+ * Titles name things other people chose, such as downloads and media, so they are only ever
+ * passed as `titleText`. Button texts must be fixed strings.
+ */
 export class PopupManager {
     public static success(text?: string, action?: () => any): void {
         ThemedAlert.fire({
@@ -65,7 +68,7 @@ export class PopupManager {
 
     public static confirmation (options: ConfirmationOptions) {
         ThemedAlert.fire({
-            title: `${options.title}`,
+            titleText: options.title,
             confirmButtonText: options.confirmText ? options.confirmText : 'Yes',
             confirmButtonColor: CONFIRM_COLOR ,
             text: options.text && options.text,
@@ -87,11 +90,10 @@ export class PopupManager {
 
     public static deleteConfirmation (options: ConfirmationOptions) {
         ThemedAlert.fire({
-            title: `${options.title}`,
+            titleText: options.title,
             confirmButtonText: options.confirmText ? options.confirmText : 'Yes, Delete',
             confirmButtonColor: theme.palette.error.main,
             text: options.text ? options.text : 'This action cannot be undone',
-            html: options.html && options.html,
             icon: 'error',
             iconColor: theme.palette.error.main,
             showDenyButton: true,
@@ -111,9 +113,8 @@ export class PopupManager {
 
     public static threeButtonDialog(options: ThreeButtonOptions) {
         ThemedAlert.fire({
-            title: options.title,
+            titleText: options.title,
             text: options.text,
-            html: options.html,
             icon: 'error',
             iconColor: theme.palette.error.main,
             showDenyButton: true,

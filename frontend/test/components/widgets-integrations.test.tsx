@@ -72,6 +72,28 @@ describe('download client widgets', () => {
         await waitFor(() => expect(realtime.call).toHaveBeenCalledWith('download.pause', 'dl-admin', { id: 'abc' }));
     });
 
+    it('shows markup in the name of a download as plain text when asking to remove it', async () => {
+        const name = 'Big <b>file</b><img src=x onerror=alert(1)>';
+        setLive('download.client', 'dl-markup', { data: downloadSnapshot(name) });
+        renderWithProviders(<QBittorrentWidget id='dl-markup' config={{ host: 'nas' }} />, { context: adminContext() });
+
+        try {
+            fireEvent.click(screen.getByTestId('MoreVertIcon'));
+            fireEvent.click(screen.getByText('Remove'));
+
+            const title = await waitFor(() => {
+                const element = document.querySelector('.swal2-title');
+                expect(element).not.toBeNull();
+                return element!;
+            });
+            expect(title.textContent).toBe(`Remove "${name}"?`);
+            expect(title.children).toHaveLength(0);
+        } finally {
+            Swal.close();
+            document.querySelectorAll('.swal2-container').forEach((node) => node.remove());
+        }
+    });
+
     it('uses pause and resume wording for Deluge and SABnzbd', () => {
         setLive('download.client', 'dl-deluge', { data: downloadSnapshot('Paused torrent', 'pausedDL') });
         setLive('download.client', 'dl-sab', { data: downloadSnapshot('Paused nzb', 'paused') });
