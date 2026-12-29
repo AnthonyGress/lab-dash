@@ -11,6 +11,7 @@ import { adminContext, makeContext, makeItem, makePage, renderWithProviders } fr
 import { DashApi } from '../../src/api/dash-api';
 import { AddEditForm } from '../../src/components/forms/AddEditForm/AddEditForm';
 import { WIDGET_OPTIONS } from '../../src/components/forms/AddEditForm/constants';
+import { createWidgetConfig } from '../../src/components/forms/AddEditForm/createWidgetConfig';
 import { ItemTypeSelector } from '../../src/components/forms/AddEditForm/ItemSelector';
 import { FormValues } from '../../src/components/forms/AddEditForm/types';
 import { useExistingItem } from '../../src/components/forms/AddEditForm/useExistingItem';
@@ -403,6 +404,25 @@ describe('AddEditForm', () => {
         await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ id: 'media-page', label: 'Movies' })));
         expect(handleClose).toHaveBeenCalled();
         expect(context.addPage).not.toHaveBeenCalled();
+    });
+
+    it('keeps the masked token of a Vestigo widget, and encrypts a new one', async () => {
+        const existing = makeItem(ITEM_TYPE.VESTIGO_WIDGET, {
+            config: { host: 'nas', port: '7720', ssl: false, showLabel: true, displayName: 'Vestigo', _hasApiToken: true }
+        });
+        const values = {
+            vestigoHost: 'nas', vestigoPort: '7721', vestigoSsl: false, vestigoName: ' Games ', showLabel: false
+        } as FormValues;
+        const expected = { host: 'nas', port: '7721', ssl: false, showLabel: false, displayName: 'Games' };
+        const save = (vestigoApiToken: string) => (
+            createWidgetConfig(ITEM_TYPE.VESTIGO_WIDGET, { ...values, vestigoApiToken }, existing)
+        );
+
+        expect(await save(MASKED)).toEqual({ ...expected, _hasApiToken: true });
+        expect(await save('')).toEqual(expected);
+        expect(DashApi.encryptVestigoToken).not.toHaveBeenCalled();
+        expect(await save('vg_new')).toEqual({ ...expected, apiToken: 'ENC:test' });
+        expect(DashApi.encryptVestigoToken).toHaveBeenCalledWith('vg_new');
     });
 
     it('opens an existing widget on its configuration step', async () => {

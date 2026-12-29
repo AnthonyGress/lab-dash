@@ -14,6 +14,7 @@ import { RadarrWidgetConfig } from './RadarrWidgetConfig';
 import { SonarrWidgetConfig } from './SonarrWidgetConfig';
 import { SystemMonitorWidgetConfig } from './SystemMonitorWidgetConfig';
 import { UptimeWidgetConfig } from './UptimeWidgetConfig';
+import { VestigoWidgetConfig } from './VestigoWidgetConfig';
 import { WeatherWidgetConfig } from './WeatherWidgetConfig';
 import { DashboardItem, ITEM_TYPE } from '../../../types';
 import { FormValues } from '../AddEditForm/types';
@@ -58,6 +59,8 @@ export const WidgetConfig = ({ formContext, widgetType, existingItem }: WidgetCo
         return <RadarrWidgetConfig formContext={formContext} />;
     case ITEM_TYPE.UPTIME_WIDGET:
         return <UptimeWidgetConfig formContext={formContext} />;
+    case ITEM_TYPE.VESTIGO_WIDGET:
+        return <VestigoWidgetConfig formContext={formContext} />;
     default:
         return null;
     }

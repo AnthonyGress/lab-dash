@@ -103,6 +103,7 @@ export const API_DEFAULTS: Record<string, unknown> = {
     encryptPiholePassword: 'ENC:test',
     encryptAdGuardUsername: 'ENC:test',
     encryptAdGuardPassword: 'ENC:test',
+    encryptVestigoToken: 'ENC:test',
     encryptSabnzbdPassword: 'ENC:test',
     encryptNzbgetPassword: 'ENC:test',
     getPushKey: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',

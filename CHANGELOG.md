@@ -18,6 +18,9 @@ Security release: update as soon as you can, above all if Lab Dash can be reache
 
 ## 2.1.2
 
+### Added
+- **Vestigo widget**: hours played this week and in total, number of games, current streak and the last game played, from a [Vestigo](https://github.com/cmgfender/playtracker) video game tracker. If Vestigo has a password, add a read-only API token from its *Settings > TV, calendar & API tokens*.
+
 ### Changed
 - **Uptime widget follows the dashboard**: it lists the services of the layout in view, in the order of their shortcuts. Pick another order with *Sort By* in the widget's settings.
 

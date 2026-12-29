@@ -13,6 +13,7 @@ export enum ITEM_TYPE {
     SONARR_WIDGET = 'sonarr-widget',
     RADARR_WIDGET = 'radarr-widget',
     UPTIME_WIDGET = 'uptime-widget',
+    VESTIGO_WIDGET = 'vestigo-widget',
     DUAL_WIDGET = 'dual-widget',
     GROUP_WIDGET = 'group-widget',
     APP_SHORTCUT = 'app-shortcut',

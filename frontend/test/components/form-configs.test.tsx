@@ -368,7 +368,8 @@ describe('WidgetConfig', () => {
         [ITEM_TYPE.MEDIA_REQUEST_MANAGER_WIDGET, 'Select Service:'],
         [ITEM_TYPE.NOTES_WIDGET, /Default Font Size/],
         [ITEM_TYPE.SONARR_WIDGET, /Find your API key in Sonarr/],
-        [ITEM_TYPE.RADARR_WIDGET, /Find your API key in Radarr/]
+        [ITEM_TYPE.RADARR_WIDGET, /Find your API key in Radarr/],
+        [ITEM_TYPE.VESTIGO_WIDGET, /Vestigo Host/]
     ])('renders the %s configuration', (widgetType, expected) => {
         renderInForm((form) => <WidgetConfig formContext={form} widgetType={widgetType} />);
 

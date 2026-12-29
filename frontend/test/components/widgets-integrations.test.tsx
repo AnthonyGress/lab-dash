@@ -19,6 +19,7 @@ import { RadarrWidget } from '../../src/components/dashboard/base-items/widgets/
 import { SabnzbdWidget } from '../../src/components/dashboard/base-items/widgets/SabnzbdWidget';
 import { SonarrWidget } from '../../src/components/dashboard/base-items/widgets/SonarrWidget';
 import { TransmissionWidget } from '../../src/components/dashboard/base-items/widgets/TransmissionWidget';
+import { VestigoWidget } from '../../src/components/dashboard/base-items/widgets/VestigoWidget';
 import { ToastInitializer } from '../../src/components/toast/ToastInitializer';
 import { realtime } from '../../src/realtime/socket';
 
@@ -587,5 +588,57 @@ describe('media request manager widget', () => {
         );
         expect(screen.getByText('Dune')).toBeTruthy();
         expect(screen.getAllByRole('button')).toHaveLength(guestButtons + 2);
+    });
+});
+
+describe('Vestigo widget', () => {
+    const stats = { weekHours: 12.5, lifetimeHours: 1605, games: 230, streakDays: 1, lastPlayed: 'Portal 2' };
+
+    it('asks to be configured without a host', () => {
+        renderWithProviders(<VestigoWidget id='vestigo-none' config={{}} />);
+        expect(screen.getByText('Please configure the Vestigo widget in settings')).toBeTruthy();
+        expect(screen.queryByText('Retry')).toBeNull();
+    });
+
+    it('shows a skeleton until the first numbers arrive', () => {
+        renderWithProviders(<VestigoWidget id='vestigo-loading' config={{ host: 'nas' }} />);
+        expect(screen.getByRole('status', { name: 'Loading' })).toBeTruthy();
+        expect(screen.queryByText('This Week')).toBeNull();
+    });
+
+    it('shows playtime, games and streak, and opens Vestigo on click', () => {
+        const open = vi.spyOn(window, 'open').mockReturnValue(null);
+        setLive('vestigo.stats', 'vestigo-data', { data: stats });
+        renderWithProviders(<VestigoWidget id='vestigo-data' config={{ host: 'http://nas/', port: '7720', displayName: 'Games' }} />);
+
+        expect(screen.getByTitle('Last played: Portal 2')).toBeTruthy();
+        for (const text of ['12.5 h', '1,605 h', '230', '1 day', 'Portal 2']) {
+            expect(screen.getByText(text)).toBeTruthy();
+        }
+        fireEvent.click(screen.getByText('This Week'));
+        expect(open).toHaveBeenCalledWith('http://nas:7720', '_blank');
+        open.mockRestore();
+    });
+
+    it('does not open Vestigo while the dashboard is edited', () => {
+        const open = vi.spyOn(window, 'open').mockReturnValue(null);
+        setLive('vestigo.stats', 'vestigo-edit', { data: { ...stats, lastPlayed: null } });
+        renderWithProviders(<VestigoWidget id='vestigo-edit' config={{ host: 'nas', showLabel: false }} />, { context: { editMode: true } });
+
+        fireEvent.click(screen.getByText('This Week'));
+        expect(open).not.toHaveBeenCalled();
+        expect(screen.queryByText('Vestigo')).toBeNull();
+        open.mockRestore();
+    });
+
+    it('shows the error, but keeps the last numbers through a hiccup', () => {
+        setLive('vestigo.stats', 'vestigo-error', { error: 'Vestigo is unreachable' });
+        setLive('vestigo.stats', 'vestigo-hiccup', { data: stats, error: 'Vestigo is unreachable' });
+        renderWithProviders(<VestigoWidget id='vestigo-error' config={{ host: 'nas' }} />);
+        expect(screen.getByText('Vestigo is unreachable')).toBeTruthy();
+        expect(screen.getByText('Retry')).toBeTruthy();
+
+        renderWithProviders(<VestigoWidget id='vestigo-hiccup' config={{ host: 'nas' }} />);
+        expect(screen.getByText('230')).toBeTruthy();
     });
 });

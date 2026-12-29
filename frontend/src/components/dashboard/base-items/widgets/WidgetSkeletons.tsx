@@ -165,6 +165,25 @@ export const ListWidgetSkeleton = ({ row, count = 3, footerColumns = 2 }: ListWi
     </Box>
 );
 
+const StatTiles = () => (
+    <Grid container spacing={0.4} sx={{ flex: 1 }}>
+        {Array.from({ length: 4 }, (_, index) => (
+            <Grid key={index} size={{ xs: 6 }}>
+                {/* A tile is never shorter than its icon and two lines of text */}
+                <Skeleton variant='rounded' sx={{ height: '100%', minHeight: '68px' }} />
+            </Grid>
+        ))}
+    </Grid>
+);
+
+/** Four statistic tiles under an icon and a name */
+export const StatTilesSkeleton = ({ showLabel }: { showLabel?: boolean }) => (
+    <Box sx={{ p: 0.5, height: '100%', width: '100%', display: 'flex', flexDirection: 'column' }} {...loadingProps}>
+        {showLabel && <TextSkeleton width={110} fontSize='1rem' lineHeight={1.6} sx={{ mb: 1 }} />}
+        <StatTiles />
+    </Box>
+);
+
 type DnsBlockerSkeletonProps = {
     /** The widget shows its logo and name above the tiles */
     showLabel?: boolean;
@@ -186,13 +205,6 @@ export const DnsBlockerSkeleton = ({ showLabel, showAction }: DnsBlockerSkeleton
             </Box>
             {showAction && <Skeleton variant='rounded' width={80} height={25} sx={{ ml: 'auto' }} />}
         </Box>
-        <Grid container spacing={0.4} sx={{ flex: 1 }}>
-            {Array.from({ length: 4 }, (_, index) => (
-                <Grid key={index} size={{ xs: 6 }}>
-                    {/* A tile is never shorter than its icon and two lines of text */}
-                    <Skeleton variant='rounded' sx={{ height: '100%', minHeight: '68px' }} />
-                </Grid>
-            ))}
-        </Grid>
+        <StatTiles />
     </Box>
 );

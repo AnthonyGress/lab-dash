@@ -639,6 +639,15 @@ export class DashApi {
         }
     }
 
+    public static async encryptVestigoToken(apiToken: string): Promise<string> {
+        try {
+            return await this.encryptValue(apiToken);
+        } catch (error) {
+            console.error('Failed to encrypt Vestigo token:', error);
+            throw error;
+        }
+    }
+
     public static async encryptAdGuardUsername(username: string): Promise<string> {
         try {
             return await this.encryptValue(username);
