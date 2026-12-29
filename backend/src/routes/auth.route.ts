@@ -3,12 +3,16 @@ import { Request, Response, Router } from 'express';
 
 import { authenticateToken } from '../middleware/auth.middleware';
 import { endSession } from '../realtime/gateway';
-import { readUsers, revokeSession, rotateSession, SessionTokens, startSession, writeUsers } from '../services/users';
+import { createFirstAdmin, readUsers, revokeSession, rotateSession, SessionTokens, startSession } from '../services/users';
 
 export const authRoute = Router();
 
 const COOKIE_OPTIONS = { httpOnly: true, secure: false, sameSite: 'lax', path: '/' } as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const SALT_ROUNDS = 10;
+const MAX_USERNAME_LENGTH = 64;
+// bcrypt ignores everything after the 72nd byte
+const MAX_PASSWORD_BYTES = 72;
 
 const setSessionCookies = (res: Response, tokens: SessionTokens): void => {
     res.cookie('access_token', tokens.accessToken, { ...COOKIE_OPTIONS, maxAge: DAY_MS });
@@ -21,9 +25,19 @@ const clearSessionCookies = (res: Response): void => {
     res.clearCookie('refresh_token', COOKIE_OPTIONS);
 };
 
-// Signup route
+// Signup route. It only exists for first-time setup: once there is an account it stays closed,
+// or anyone who can reach the dashboard could give themselves one.
 authRoute.post('/signup', async (req: Request, res: Response) => {
+    const refuse = (): void => {
+        res.status(403).json({ message: 'Setup is already complete. New accounts cannot be created.' });
+    };
+
     try {
+        if (readUsers().length > 0) {
+            refuse();
+            return;
+        }
+
         const { username, password } = req.body;
 
         // Validate input
@@ -31,29 +45,22 @@ authRoute.post('/signup', async (req: Request, res: Response) => {
             res.status(400).json({ message: 'Username and password are required' });
             return;
         }
-
-        // Check if username is already taken
-        const users = readUsers();
-        if (users.some(user => user.username === username)) {
-            res.status(409).json({ message: 'Username already exists' });
+        if (typeof username !== 'string' || username.length > MAX_USERNAME_LENGTH) {
+            res.status(400).json({ message: `Username must be text of at most ${MAX_USERNAME_LENGTH} characters` });
+            return;
+        }
+        if (typeof password !== 'string' || Buffer.byteLength(password) > MAX_PASSWORD_BYTES) {
+            res.status(400).json({ message: `Password must be text of at most ${MAX_PASSWORD_BYTES} bytes` });
             return;
         }
 
-        // Hash the password
-        const saltRounds = 10;
-        const passwordHash = await bcrypt.hash(password, saltRounds);
+        const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
 
-        // First user is automatically an admin, others are regular users
-        const isFirstUser = users.length === 0;
-        const role = isFirstUser ? 'admin' : 'user';
-
-        // Store the new user; sessions are added at login
-        users.push({
-            username,
-            passwordHash,
-            role
-        });
-        writeUsers(users);
+        // Checked again, because someone else may have signed up while the password was hashed
+        if (!createFirstAdmin(username, passwordHash)) {
+            refuse();
+            return;
+        }
 
         // Return success response
         res.status(201).json({ message: 'User created successfully', username });
@@ -168,12 +175,13 @@ authRoute.post('/logout', (req: Request, res: Response) => {
             return;
         }
 
-        revokeSession(refreshToken);
+        // First, so this browser is logged out even when the session cannot be removed from the file
+        clearSessionCookies(res);
 
         // Other tabs of this browser keep their socket; without this they would stay logged in
         endSession(req.cookies?.access_token);
 
-        clearSessionCookies(res);
+        revokeSession(refreshToken);
 
         // Additionally clear without httpOnly for client-side cookies
         res.clearCookie('access_token', {
