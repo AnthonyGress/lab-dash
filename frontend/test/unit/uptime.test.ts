@@ -93,6 +93,12 @@ describe('arrangeUptimeRows', () => {
         expect(ids(arrangeUptimeRows(rows, order('full', 'none', 'low', 'tie'), 'uptime'))).toEqual(['low', 'full', 'tie', 'none']);
     });
 
+    it('reverses an order, but keeps ties in dashboard order and services without checks last', () => {
+        const rows = [row('full'), row('none', { uptime24h: null }), row('low', { uptime24h: 50 }), row('tie', { uptime24h: 100 })];
+        expect(ids(arrangeUptimeRows(rows, order('full', 'none', 'low', 'tie'), 'uptime', 'desc'))).toEqual(['full', 'tie', 'low', 'none']);
+        expect(ids(arrangeUptimeRows(rows, order('full', 'none', 'low', 'tie'), 'dashboard', 'desc'))).toEqual(['full', 'none', 'low', 'tie']);
+    });
+
     it('falls back to the dashboard order for a sort it does not know', () => {
         const rows = [row('a'), row('b')];
         for (const sort of ['sideways', 'toString', '']) {

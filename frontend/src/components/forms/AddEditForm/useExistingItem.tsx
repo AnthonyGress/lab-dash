@@ -159,7 +159,6 @@ export const useExistingItem = ({ existingItem, formContext, setCustomIconFile }
             healthCheckType: (existingItem?.config?.healthCheckType || 'http') as HealthCheckType,
             notifyOnStatusChange: existingItem?.config?.notifyOnStatusChange === true,
             uptimeName: existingItem?.type === ITEM_TYPE.UPTIME_WIDGET ? (existingItem?.config?.displayName || '') : 'Uptime',
-            uptimeSort: existingItem?.config?.sort || 'dashboard',
             showResponseTime: existingItem?.config?.showResponseTime !== false,
             // Add maxItems for group widget
             maxItems: maxItems,

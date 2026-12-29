@@ -488,7 +488,9 @@ export const createWidgetConfig = async (
         return {
             showLabel: data.showLabel !== undefined ? data.showLabel : true,
             displayName: data.uptimeName?.trim() || 'Uptime',
-            sort: data.uptimeSort || 'dashboard',
+            // The order is picked on the widget itself
+            sort: existingItem?.config?.sort || 'dashboard',
+            sortDirection: existingItem?.config?.sortDirection || 'asc',
             showResponseTime: data.showResponseTime !== false
         };
     }

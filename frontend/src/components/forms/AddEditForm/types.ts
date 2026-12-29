@@ -1,5 +1,4 @@
 import { HealthCheckType } from '../../../types';
-import { UptimeSort } from '../../../utils/uptime';
 
 export type FormValues = {
     shortcutName?: string;
@@ -86,7 +85,6 @@ export type FormValues = {
 
     // Uptime widget
     uptimeName?: string;
-    uptimeSort?: UptimeSort;
     showResponseTime?: boolean;
 
     // Torrent client widget

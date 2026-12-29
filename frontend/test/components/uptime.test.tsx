@@ -238,12 +238,72 @@ describe('UptimeWidget', () => {
         }
     });
 
-    it('is offered when adding a widget, with a name, a sort and two toggles', () => {
+    const pickSort = (label: RegExp) => {
+        fireEvent.click(screen.getByRole('button', { name: 'Sort services' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: label }));
+    };
+
+    it('saves the order an admin picks, with the other settings of the widget', () => {
+        setLive('uptime.overview', 'uptime-sort-admin', { data: [row('Plex', 'online')] });
+
+        const { context } = renderWithProviders(
+            <UptimeWidget id='uptime-sort-admin' config={{ displayName: 'Services', sort: 'name' }} />,
+            { context: adminContext(everyone('Plex')) }
+        );
+        pickSort(/^Status/);
+
+        expect(context.updateItem).toHaveBeenCalledWith('uptime-sort-admin', { config: { displayName: 'Services', sort: 'status', sortDirection: 'asc' } });
+    });
+
+    it('reorders only the view of a visitor', () => {
+        setLive('uptime.overview', 'uptime-sort-visitor', { data: [row('Plex', 'online'), row('NAS', 'offline')] });
+
+        const { context } = renderWithProviders(<UptimeWidget id='uptime-sort-visitor' />, { context: everyone('Plex', 'NAS') });
+        expect(listed()).toEqual([expect.stringMatching(/^Plex/), expect.stringMatching(/^NAS/)]);
+        pickSort(/^Status/);
+
+        expect(listed()).toEqual([expect.stringMatching(/^NAS/), expect.stringMatching(/^Plex/)]);
+        expect(context.updateItem).not.toHaveBeenCalled();
+    });
+
+    it('reverses the order when the current one is picked again, and starts ascending on another', () => {
+        setLive('uptime.overview', 'uptime-sort-flip', { data: [row('A', 'online'), row('B', 'offline')] });
+
+        renderWithProviders(<UptimeWidget id='uptime-sort-flip' config={{ sort: 'name' }} />, { context: everyone('A', 'B') });
+        pickSort(/^Name ?ascending/);
+        expect(listed()).toEqual([expect.stringMatching(/^B/), expect.stringMatching(/^A/)]);
+
+        pickSort(/^Name ?descending/);
+        expect(listed()).toEqual([expect.stringMatching(/^A/), expect.stringMatching(/^B/)]);
+
+        pickSort(/^Name ?ascending/);
+        pickSort(/^Status$/);
+        expect(listed()).toEqual([expect.stringMatching(/^B/), expect.stringMatching(/^A/)]);
+    });
+
+    it('has no direction for the order of the dashboard', () => {
+        const { context } = renderWithProviders(<UptimeWidget id='uptime-sort-dashboard' />, { context: adminContext() });
+        pickSort(/^Dashboard order$/);
+
+        expect(context.updateItem).not.toHaveBeenCalled();
+    });
+
+    it('puts the sort button in the corner, and left of the edit menu while editing', () => {
+        const right = () => getComputedStyle(screen.getByRole('button', { name: 'Sort services' })).right;
+
+        const { unmount } = renderWithProviders(<UptimeWidget id='uptime-corner' />);
+        expect(right()).toMatch(/^0(px)?$/);
+        unmount();
+
+        renderWithProviders(<UptimeWidget id='uptime-corner' />, { context: adminContext({ editMode: true }) });
+        expect(right()).toBe('40px');
+    });
+
+    it('is offered when adding a widget, with a name and two toggles', () => {
         renderInForm(form => <WidgetConfig formContext={form} widgetType={ITEM_TYPE.UPTIME_WIDGET} />, {
-            defaultValues: { uptimeName: 'Uptime', uptimeSort: 'name', showLabel: true, showResponseTime: true }
+            defaultValues: { uptimeName: 'Uptime', showLabel: true, showResponseTime: true }
         });
 
-        expect(screen.getByRole('combobox', { name: 'Sort By' }).textContent).toBe('Name');
         expect((screen.getByLabelText('Display Name') as HTMLInputElement).value).toBe('Uptime');
         expect((screen.getByRole('checkbox', { name: 'Show Label' }) as HTMLInputElement).checked).toBe(true);
         expect((screen.getByRole('checkbox', { name: 'Show Response Time' }) as HTMLInputElement).checked).toBe(true);
