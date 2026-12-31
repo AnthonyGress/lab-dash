@@ -2,23 +2,23 @@
 
 ## 2.1.3
 
-Security release: update as soon as you can, above all if Lab Dash can be reached from the internet.
+Security hardening release. Updating is recommended, especially if Lab Dash can be reached from the internet.
 
 ### Security
-- **Anyone could become the admin and delete all accounts** by making `users.json` unreadable. An unreadable file no longer counts as having no accounts. (GHSA-rqhj-f28m-w8f2)
-- **Anyone could create an account, and with it change and delete notes.** Signing up now only works while there is no account, and only admins can edit notes. (GHSA-493m-xmr8-xcmg, GHSA-58g9-9vj8-m8f6)
-- **Notes in an admin-only widget could be read without logging in.** Visitors now only get notes when a Notes widget is visible to them. All Notes widgets share the same notes, so one public widget makes them all public. (GHSA-cj5g-6x45-9rq7, GHSA-2xm5-v2wg-cmwj)
-- **`GET /api/system` described the host to anyone.** It now needs an admin login, also in scripts. Widgets work as before. (GHSA-pqw3-vc77-vq8x)
-- **`GET /api/health/ip` gave the server's public and local IP address to anyone.** Visitors now only get the addresses that Settings is set to show.
-- **A download with a crafted name could run code in an admin's browser** through the title of the *Remove* dialog. (GHSA-vpjj-4mcv-xh9x)
+- **First-time setup** only runs when there really are no accounts. (GHSA-rqhj-f28m-w8f2)
+- **Signing up** closes once the first account exists, and only admins can edit notes. (GHSA-493m-xmr8-xcmg, GHSA-58g9-9vj8-m8f6)
+- **Notes** are only shown to visitors when a Notes widget is visible to them. All Notes widgets share the same notes, so one public widget makes them all public. (GHSA-cj5g-6x45-9rq7, GHSA-2xm5-v2wg-cmwj)
+- **`GET /api/system`** now needs an admin login, also in scripts. Widgets work as before. (GHSA-pqw3-vc77-vq8x)
+- **`GET /api/health/ip`** only gives visitors the addresses that Settings is set to show.
+- **Dialog titles** are shown as plain text. (GHSA-vpjj-4mcv-xh9x)
 
 ### Changed
 - **Sort the Uptime widget from its corner**: a sort icon replaces *Sort By* in the widget's settings. Pick the same order again to reverse it.
 - The resize handle of dashboard items follows the rounded corner of the card.
 
 ### Fixed
-- **Memory grew until Lab Dash was killed** when health checks contacted sites that redirect, such as Gmail. Checks now only read the status, not the page. (#202)
-- **A health check turned off in one layout kept running** because of the shortcut's copy in the other. Changing a health check now applies to the desktop and the mobile layout. (#202)
+- **Memory kept growing** when health checks contacted sites that redirect, such as Gmail. (#202)
+- **A health check turned off in one layout kept running.** Changes to a health check now apply to both the desktop and the mobile layout. (#202)
 
 ## 2.1.2
 
