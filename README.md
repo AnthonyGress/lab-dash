@@ -27,6 +27,7 @@ You have complete control over your data and dashboard configuration.
 - All data is stored & used on your own device
 - Sensitive data is encrypted locally using [AES-256-CBC](https://www.kiteworks.com/risk-compliance-glossary/aes-256-encryption/)
 - Only administrator accounts can make changes
+- Visitors who are not logged in do not see widgets and pages marked admin-only. Notes are shared by all Notes widgets, so mark every Notes widget admin-only to keep them private
 - Configurations can be easily backed up and restored
 
 # Installation
@@ -200,7 +201,7 @@ npm test
 ```
 One side at a time with `npm run test:backend` or `npm run test:frontend`. Each package also has `npm run test:watch`.
 
-- `backend/test/` uses the Node test runner. `unit/` covers crypto, the config store, request tracking, poller naming, the certificate setting, file helpers, the AMD GPU reader, host OS detection and the uptime monitor, `api/` every HTTP route (auth, config, notes, uploads, app icons, system, health, timezone, push subscriptions, rate limits), the access rules and the origin check, `realtime/` the WebSocket gateway and poller hub, and `integrations/` each service family (Sonarr/Radarr, Jellyfin/Plex/Jellyseerr, DNS blockers, download clients) against fake servers. `helpers/` holds the shared fixture config, HTTP and session helpers. Tests never touch the real config, users or uploads: the fixture points them at a temp folder.
+- `backend/test/` uses the Node test runner. `unit/` covers crypto, the config store, request tracking, poller naming, the certificate setting, file helpers, saving files in one step, the AMD GPU reader, host OS detection and the uptime monitor, `api/` every HTTP route (auth, config, notes, uploads, app icons, system, health, timezone, push subscriptions, rate limits), the access rules and the origin check, `realtime/` the WebSocket gateway and poller hub, and `integrations/` each service family (Sonarr/Radarr, Jellyfin/Plex/Jellyseerr, DNS blockers, download clients) against fake servers. `helpers/` holds the shared fixture config, HTTP and session helpers. Tests never touch the real config, users or uploads: the fixture points them at a temp folder.
 - `frontend/test/` uses Vitest with two projects. `unit/`, `realtime/` and `hooks/` run in Node (the dashboard grid, utilities, the shared socket client, the live-data hook). `components/` renders every React component in jsdom with the API and the socket replaced (`test/components/setup.ts`) and the app's providers around it (`test/components/render.tsx`). `npx vitest run --project components` runs just those.
 
 The deploy workflows run both suites before the Docker image is built, and pull requests run them in `quality-check`.

@@ -5,7 +5,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { after, afterEach, before, describe, it } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 
 import { readUsers, writeUsers } from '../../src/services/users';
 import { REFRESH_TOKEN_KEY } from '../../src/utils/secret';
@@ -58,40 +58,62 @@ before(async () => {
 after(() => app.close());
 
 describe('signing up', () => {
+    const signup = (body: unknown): Promise<Reply> => call('POST', '/api/auth/signup', undefined, body);
+    const CLOSED = { message: 'Setup is already complete. New accounts cannot be created.' };
+
+    beforeEach(() => writeUsers([]));
     afterEach(() => writeUsers(fixtureUsers));
 
     it('requires a username and a password', async () => {
         for (const body of [{}, { username: 'someone' }, { password: PASSWORD }, { username: '', password: PASSWORD }]) {
-            const reply = await call('POST', '/api/auth/signup', undefined, body);
+            const reply = await signup(body);
             assert.equal(reply.status, 400, JSON.stringify(body));
             assert.deepEqual(reply.body, { message: 'Username and password are required' });
         }
-        assert.deepEqual(readUsers(), fixtureUsers);
+        assert.deepEqual(readUsers(), []);
     });
 
-    it('refuses a username that is already taken', async () => {
-        const reply = await call('POST', '/api/auth/signup', undefined, { username: 'admin', password: PASSWORD });
+    it('refuses names and passwords that are too long or not text', async () => {
+        const refused = [
+            { username: 'x'.repeat(65), password: PASSWORD },
+            { username: ['admin'], password: PASSWORD },
+            { username: 'owner', password: 'x'.repeat(73) },
+            // 25 characters, but 75 bytes: bcrypt would ignore the last one
+            { username: 'owner', password: '\u20ac'.repeat(25) },
+            { username: 'owner', password: { length: 1 } }
+        ];
+        for (const body of refused) {
+            assert.equal((await signup(body)).status, 400, JSON.stringify(body));
+        }
+        assert.deepEqual(readUsers(), []);
 
-        assert.equal(reply.status, 409);
-        assert.deepEqual(reply.body, { message: 'Username already exists' });
-        assert.deepEqual(readUsers(), fixtureUsers);
+        assert.equal((await signup({ username: 'x'.repeat(64), password: 'x'.repeat(72) })).status, 201);
     });
 
-    it('makes the first account an admin and every later one a regular user', async () => {
-        writeUsers([]);
-
-        const first = await call('POST', '/api/auth/signup', undefined, { username: 'first', password: PASSWORD });
+    it('makes the first account an admin and is closed from then on', async () => {
+        const first = await signup({ username: 'first', password: PASSWORD });
         assert.equal(first.status, 201);
         assert.deepEqual(first.body, { message: 'User created successfully', username: 'first' });
 
-        const second = await call('POST', '/api/auth/signup', undefined, { username: 'second', password: PASSWORD });
-        assert.equal(second.status, 201);
+        // Whether a name is taken is not given away either
+        for (const username of ['second', 'first']) {
+            const later = await signup({ username, password: PASSWORD });
+            assert.equal(later.status, 403);
+            assert.deepEqual(later.body, CLOSED);
+        }
+        assert.deepEqual(readUsers().map(user => [user.username, user.role]), [['first', 'admin']]);
+    });
 
-        assert.deepEqual(readUsers().map(user => [user.username, user.role]), [['first', 'admin'], ['second', 'user']]);
+    it('creates one account when several people sign up at the same moment', async () => {
+        const replies = await Promise.all(['a', 'b', 'c'].map(username => signup({ username, password: PASSWORD })));
+
+        assert.deepEqual(replies.map(reply => reply.status).sort(), [201, 403, 403]);
+        const winner = replies.find(reply => reply.status === 201)!;
+        assert.deepEqual(readUsers().map(user => user.username), [winner.body.username]);
     });
 
     it('stores a bcrypt hash of the password, never the password itself', async () => {
-        await call('POST', '/api/auth/signup', undefined, { username: 'hashed', password: PASSWORD });
+        await signup({ username: 'hashed', password: PASSWORD });
 
         const { passwordHash } = readUsers().find(user => user.username === 'hashed')!;
         assert.match(passwordHash, /^\$2[aby]\$/);
@@ -100,10 +122,50 @@ describe('signing up', () => {
     });
 
     it('does not log the new account in', async () => {
-        const reply = await call('POST', '/api/auth/signup', undefined, { username: 'fresh', password: PASSWORD });
+        const reply = await signup({ username: 'fresh', password: PASSWORD });
 
         assert.deepEqual(reply.headers.getSetCookie(), []);
         assert.equal(readUsers().find(user => user.username === 'fresh')!.sessions, undefined);
+    });
+});
+
+describe('a users file that cannot be read', () => {
+    const file = process.env.USERS_FILE!;
+    afterEach(() => {
+        fs.rmSync(file, { recursive: true, force: true });
+        writeUsers(fixtureUsers);
+    });
+
+    it('is never taken for a dashboard without accounts', async () => {
+        // Cut off halfway, emptied, and valid JSON that is no list of accounts
+        for (const content of [JSON.stringify(fixtureUsers).slice(0, -5), '', '{}', 'null']) {
+            fs.writeFileSync(file, content);
+
+            assert.equal((await call('POST', '/api/auth/signup', undefined, { username: 'stranger', password: PASSWORD })).status, 500, content);
+            assert.equal((await call('GET', '/api/auth/check-users')).status, 500, content);
+            assert.equal((await login('owner')).status, 500, content);
+            // Nobody can be recognised, so an admin's cookie opens nothing
+            assert.equal((await call('GET', '/api/auth/check-admin', ADMIN)).status, 401, content);
+            assert.equal(fs.readFileSync(file, 'utf-8'), content, 'the file is left for the owner to repair');
+        }
+    });
+
+    it('covers errors of the file system, such as a file that is too large', async () => {
+        // Any error but "does not exist" will do; a folder in its place gives EISDIR
+        fs.rmSync(file);
+        fs.mkdirSync(file);
+
+        assert.throws(() => readUsers(), { code: 'EISDIR' });
+        assert.equal((await call('POST', '/api/auth/signup', undefined, { username: 'stranger', password: PASSWORD })).status, 500);
+        assert.equal(fs.statSync(file).isDirectory(), true);
+    });
+
+    it('is different from a missing one, which means setup has not been done', async () => {
+        fs.rmSync(file);
+
+        assert.deepEqual((await call('GET', '/api/auth/check-users')).body, { hasUsers: false });
+        assert.equal((await call('POST', '/api/auth/signup', undefined, { username: 'first', password: PASSWORD })).status, 201);
+        assert.deepEqual(readUsers().map(user => [user.username, user.role]), [['first', 'admin']]);
     });
 });
 

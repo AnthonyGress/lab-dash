@@ -512,8 +512,8 @@ export class DashApi {
             return res.data.hasUsers;
         } catch (error) {
             console.error('Error checking users:', error);
-            // Assume users exist if there's an error to prevent unauthorized access
-            return false;
+            // Assume users exist: an error must not bring up the setup page of a dashboard that is set up
+            return true;
         }
     }
 

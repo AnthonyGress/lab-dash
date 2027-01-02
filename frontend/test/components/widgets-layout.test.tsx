@@ -719,6 +719,11 @@ describe('a group as a grid of its own', () => {
                 ['Alpha', { x: 3, y: 1 }],
                 ['B', { x: 0, y: 0 }]
             ]);
+            // The edit goes along, for the copies of the shortcut in the other layout
+            expect(vi.mocked(context.saveLayout).mock.calls[0][1]).toMatchObject({
+                before: { id: 'a', name: 'A' },
+                after: { id: 'a', name: 'Alpha' }
+            });
         });
     });
 });

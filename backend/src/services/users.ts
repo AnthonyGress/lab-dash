@@ -3,6 +3,7 @@ import fs from 'fs';
 import jwt from 'jsonwebtoken';
 import path from 'path';
 
+import { replaceFile } from '../utils/replace-file';
 import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from '../utils/secret';
 
 const DEFAULT_USERS_FILE = path.join(__dirname, '../config/users.json');
@@ -34,40 +35,38 @@ export type SessionUser = { username: string; role: string; exp?: number };
 
 type Claims = { username: string; sid: string; exp?: number };
 
+/**
+ * Every account. Only a missing file means there are none yet. Anything else that
+ * goes wrong throws: an unreadable list taken for an empty one would let the next
+ * visitor sign up as the admin and overwrite the accounts that are still in it.
+ */
 export const readUsers = (): User[] => {
+    let content: string;
     try {
-        const file = getUsersFile();
-
-        // Create directory if it doesn't exist
-        const dir = path.dirname(file);
-        if (!fs.existsSync(dir)) {
-            fs.mkdirSync(dir, { recursive: true });
-        }
-
-        // Create file if it doesn't exist
-        if (!fs.existsSync(file)) {
-            fs.writeFileSync(file, JSON.stringify([]));
-            return [];
-        }
-
-        return JSON.parse(fs.readFileSync(file, 'utf8'));
+        content = fs.readFileSync(getUsersFile(), 'utf8');
     } catch (error) {
-        console.error('Error reading users:', error);
-        return [];
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw error;
     }
+
+    const users: unknown = JSON.parse(content);
+    if (!Array.isArray(users)) throw new Error('The users file does not hold a list of accounts');
+    return users;
 };
 
-export const writeUsers = (users: User[]): void => {
-    try {
-        const file = getUsersFile();
-        const dir = path.dirname(file);
-        if (!fs.existsSync(dir)) {
-            fs.mkdirSync(dir, { recursive: true });
-        }
-        fs.writeFileSync(file, JSON.stringify(users, null, 2));
-    } catch (error) {
-        console.error('Error writing users:', error);
-    }
+export const writeUsers = (users: User[]): void => replaceFile(getUsersFile(), JSON.stringify(users, null, 2));
+
+/**
+ * Creates the admin account during setup. Returns false, changing nothing, when an
+ * account already exists. Reading and writing happen in one go, so of two signups
+ * sent at the same moment only one gets the account.
+ */
+export const createFirstAdmin = (username: string, passwordHash: string): boolean => {
+    if (readUsers().length > 0) return false;
+
+    // Sessions are added at login
+    writeUsers([{ username, passwordHash, role: 'admin' }]);
+    return true;
 };
 
 const hashSessionId = (sessionId: string): string => crypto.createHash('sha256').update(sessionId).digest('hex');
@@ -135,12 +134,19 @@ export const startSession = (username: string): SessionTokens | undefined => {
 export const verifyAccessToken = (token: string | undefined): SessionUser | undefined => {
     if (!token) return undefined;
 
+    let claims: Claims;
     try {
-        const claims = verifyClaims(token, ACCESS_TOKEN_KEY);
-        const user = findSessionOwner(readUsers(), claims);
-
-        return user && { username: user.username, role: user.role, exp: claims.exp };
+        claims = verifyClaims(token, ACCESS_TOKEN_KEY);
     } catch {
+        return undefined;
+    }
+
+    try {
+        const user = findSessionOwner(readUsers(), claims);
+        return user && { username: user.username, role: user.role, exp: claims.exp };
+    } catch (error) {
+        // Without the accounts nobody can be recognised, so everyone is a guest
+        console.error('Error reading users:', error);
         return undefined;
     }
 };

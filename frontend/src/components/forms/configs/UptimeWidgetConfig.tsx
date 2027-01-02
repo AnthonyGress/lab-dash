@@ -14,7 +14,7 @@ const checkboxSx = {
     '& .MuiSvgIcon-root': { fontSize: 30 }
 };
 
-// The services themselves are not chosen here: the widget lists every shortcut that has a health check
+// The services themselves are not chosen here: the widget lists the shortcuts of the dashboard that have a health check
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const UptimeWidgetConfig = ({ formContext }: UptimeWidgetConfigProps) => (
     <Grid container spacing={2} direction='column'>

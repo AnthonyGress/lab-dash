@@ -1,4 +1,4 @@
-import { ServiceAlert, ServiceStatusName } from '../types/uptime';
+import { ServiceAlert, ServiceStatusName, UptimeRow } from '../types/uptime';
 
 export const STATUS_COLORS: Record<ServiceStatusName, string> = {
     online: '#4caf50',
@@ -59,4 +59,64 @@ export const describeAlerts = (alerts: ServiceAlert[]): string => {
     if (up.length === 0) return `${down.length} services are down: ${list(down)}`;
     if (down.length === 0) return `${up.length} services are back up: ${list(up)}`;
     return `Down: ${list(down)}. Back up: ${list(up)}`;
+};
+
+export type UptimeSort = 'dashboard' | 'name' | 'status' | 'uptime';
+export type SortDirection = 'asc' | 'desc';
+
+// Ascending puts whatever needs attention at the top
+const STATUS_RANK: Record<ServiceStatusName, number> = { offline: 0, pending: 1, online: 2 };
+
+type UptimeSortOption = {
+    label: string;
+    /** Compares ascending. Without it the order of the dashboard stands, which has no direction. */
+    compare?: (a: UptimeRow, b: UptimeRow) => number;
+    /** Rows with nothing to compare, which stay at the bottom in both directions */
+    isBlank?: (row: UptimeRow) => boolean;
+};
+
+/** The ways the Uptime widget can order its services. */
+export const UPTIME_SORTS: Record<UptimeSort, UptimeSortOption> = {
+    dashboard: { label: 'Dashboard order' },
+    name: {
+        label: 'Name',
+        compare: (a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true })
+    },
+    status: {
+        label: 'Status',
+        compare: (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status]
+    },
+    uptime: {
+        label: 'Uptime',
+        compare: (a, b) => (a.uptime24h ?? 0) - (b.uptime24h ?? 0),
+        isBlank: row => row.uptime24h === null
+    }
+};
+
+/** Saved settings are untrusted, so an unknown sort means the dashboard order. */
+export const toUptimeSort = (sort: string | undefined): UptimeSort =>
+    Object.prototype.hasOwnProperty.call(UPTIME_SORTS, sort ?? '') ? sort as UptimeSort : 'dashboard';
+
+/**
+ * The rows that are on the dashboard being viewed, in the chosen order. `order`
+ * ranks the shortcuts of that dashboard. Rows that tie keep their place on the dashboard.
+ */
+export const arrangeUptimeRows = (
+    rows: UptimeRow[],
+    order: Map<string, number>,
+    sort: string | undefined,
+    direction: SortDirection = 'asc'
+): UptimeRow[] => {
+    const placed = rows.flatMap(row => {
+        const ranks = row.itemIds.flatMap(id => order.get(id) ?? []);
+        return ranks.length > 0 ? [{ row, rank: Math.min(...ranks) }] : [];
+    });
+    placed.sort((a, b) => a.rank - b.rank);
+
+    const arranged = placed.map(({ row }) => row);
+    const { compare, isBlank = () => false } = UPTIME_SORTS[toUptimeSort(sort)];
+    if (!compare) return arranged;
+
+    const sign = direction === 'desc' ? -1 : 1;
+    return arranged.sort((a, b) => Number(isBlank(a)) - Number(isBlank(b)) || sign * compare(a, b));
 };

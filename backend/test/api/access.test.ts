@@ -218,11 +218,16 @@ describe('logging in', () => {
         assert.equal((await post('/api/auth/login', {}, { username: 'admin', password: 'anything' })).status, 401);
     });
 
-    it('signs up later accounts as regular users', async () => {
-        const credentials = { username: 'guest-account', password: PASSWORD };
-        assert.equal((await post('/api/auth/signup', {}, credentials)).status, 201);
+    it('gives strangers no account once there is one', async () => {
+        const credentials = { username: 'stranger', password: PASSWORD };
+        assert.equal((await post('/api/auth/signup', {}, credentials)).status, 403);
+        assert.equal((await post('/api/auth/login', {}, credentials)).status, 401);
+    });
 
-        const login = await post('/api/auth/login', {}, credentials);
+    it('keeps regular accounts from earlier versions out of everything for admins', async () => {
+        writeUsers([...readUsers(), { username: 'regular', passwordHash: bcrypt.hashSync(PASSWORD, 4), role: 'user' }]);
+
+        const login = await post('/api/auth/login', {}, { username: 'regular', password: PASSWORD });
         assert.equal(login.body.isAdmin, false);
         assert.equal(await adminAllowed(login.cookies.access_token), 403);
     });
@@ -312,7 +317,8 @@ describe('other previously open routes', () => {
             ['POST', '/api/app-shortcut/upload'],
             ['POST', '/api/app-shortcut/upload-batch'],
             ['GET', '/api/uploads/images'],
-            ['DELETE', '/api/uploads/images']
+            ['DELETE', '/api/uploads/images'],
+            ['GET', '/api/system']
         ];
 
         for (const [method, url] of routes) {

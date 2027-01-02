@@ -48,6 +48,17 @@ Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', { writable
 Object.defineProperty(URL, 'createObjectURL', { writable: true, configurable: true, value: () => 'blob:test' });
 Object.defineProperty(URL, 'revokeObjectURL', { writable: true, configurable: true, value: () => undefined });
 
+// SweetAlert2 writes plain text titles through innerText
+Object.defineProperty(window.HTMLElement.prototype, 'innerText', {
+    configurable: true,
+    get(this: HTMLElement) {
+        return this.textContent ?? '';
+    },
+    set(this: HTMLElement, value: string) {
+        this.textContent = value;
+    }
+});
+
 // SVG measurement, used by the charts
 const zeroBox = () => ({ x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, toJSON: () => ({}) });
 Object.defineProperty(window.SVGElement.prototype, 'getBBox', { writable: true, configurable: true, value: zeroBox });

@@ -16,6 +16,10 @@ const isUserAdmin = (req: Request): boolean => getOptionalUser(req)?.role === 'a
 const filterAdminOnlyItems = (config: any): any => {
     const filteredConfig = JSON.parse(JSON.stringify(config)); // Deep clone
 
+    // Notes are stored next to the layout, not in their widget. The dashboard reads them
+    // from GET /api/notes, which checks whether the caller may see a Notes widget.
+    delete filteredConfig.notes;
+
     const filterItems = (items: any[]) => {
         return items.filter(item => {
             // Remove admin-only items

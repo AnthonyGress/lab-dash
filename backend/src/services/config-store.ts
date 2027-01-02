@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 
 import { Config } from '../types';
+import { replaceFile } from '../utils/replace-file';
 import { getRequestOrigin } from '../utils/request-origin';
 
 /** What a change touched, so listeners can skip work that does not concern them. */
@@ -79,18 +80,7 @@ export const updateConfig = (
 
     const file = getConfigFile();
     const content = JSON.stringify(next, null, 2);
-    const temporaryFile = `${file}.${process.pid}.tmp`;
-
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    try {
-        fs.writeFileSync(temporaryFile, content, 'utf-8');
-        fs.renameSync(temporaryFile, file);
-    } catch (error) {
-        // A config file that is itself a mount point cannot be replaced, only rewritten
-        fs.rmSync(temporaryFile, { force: true });
-        if (!['EBUSY', 'EXDEV', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
-        fs.writeFileSync(file, content, 'utf-8');
-    }
+    replaceFile(file, content);
 
     const stat = fs.statSync(file);
     cached = { file, mtimeMs: stat.mtimeMs, size: stat.size, config: next };

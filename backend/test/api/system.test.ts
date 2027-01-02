@@ -68,8 +68,8 @@ beforeEach(() => {
 
 describe('system information', () => {
     // Reads the real machine, which spawns a few processes on the first call
-    it('is public and describes the machine the server runs on', { timeout: 60_000 }, async () => {
-        const response = await fetch(`${app.baseUrl}/api/system`, { signal: AbortSignal.timeout(50_000) });
+    it('describes the machine the server runs on', { timeout: 60_000 }, async () => {
+        const response = await fetch(`${app.baseUrl}/api/system`, { headers: { cookie: ADMIN }, signal: AbortSignal.timeout(50_000) });
 
         assert.equal(response.status, 200);
         const body = await response.json();
@@ -82,6 +82,15 @@ describe('system information', () => {
         assert.equal(typeof body.system.uptime, 'number');
         assert.ok(Array.isArray(body.disk));
         assert.ok(Array.isArray(body.networkInterfaces));
+    });
+
+    it('is for admins only', async () => {
+        for (const url of ['/api/system', '/api/system/', '/api/system?networkInterface=eth0']) {
+            const guest = await call('GET', url);
+            assert.equal(guest.status, 401, url);
+            assert.deepEqual(guest.body, { message: 'Authentication required' });
+            assert.equal((await call('GET', url, USER)).status, 403, url);
+        }
     });
 });
 

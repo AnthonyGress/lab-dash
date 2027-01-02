@@ -47,7 +47,9 @@ const upload: multer.Multer = multer({
 
 const execAsync = promisify(exec);
 
-systemRoute.get('/', async (req: Request, res: Response) => {
+// Describes the whole host, and only the widget forms use it. Widgets get their data over the
+// WebSocket, which checks that the caller can see the widget.
+systemRoute.get('/', [authenticateToken, requireAdmin], async (req: Request, res: Response) => {
     try {
         const networkInterface = req.query.networkInterface as string | undefined;
         const response = await getSystemInfo(networkInterface);
